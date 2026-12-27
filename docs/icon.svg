@@ -1,20 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="54 54 972 972" role="img" aria-label="FATE Studio">
-  <defs>
-    <clipPath id="c"><circle cx="540" cy="540" r="486"/></clipPath>
-    <linearGradient id="a" x1="54" y1="0" x2="820" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0B3CC9"/><stop offset=".5" stop-color="#4D9DFF"/><stop offset="1" stop-color="#FFFFFF"/>
-    </linearGradient>
-    <linearGradient id="b" x1="462" y1="0" x2="1026" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".5" stop-color="#4D9DFF"/><stop offset="1" stop-color="#0B3CC9"/>
-    </linearGradient>
-    <linearGradient id="d" x1="0" y1="756" x2="0" y2="1015" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".5" stop-color="#4D9DFF"/><stop offset="1" stop-color="#0B3CC9"/>
-    </linearGradient>
-  </defs>
-  <circle cx="540" cy="540" r="486" fill="#000"/>
-  <g clip-path="url(#c)">
-    <path d="M40 323H820L742 459H40Z" fill="url(#a)"/>
-    <path d="M540 540H1040V675H462Z" fill="url(#b)"/>
-    <path d="M415 756H571L413 1030H257Z" fill="url(#d)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="FATE Studio">
+  <rect width="1024" height="1024" rx="220" fill="#005EBB"/>
+  <g fill="#fff" transform="translate(550 541) scale(1.12) translate(-550 -541)">
+    <path d="M385.8 265.4Q391.3 257 401.3 257L800 257Q810 257 804.5 265.4L724.2 388.6Q718.7 397 708.7 397L310 397Q300 397 305.5 388.6Z"/>
+    <path d="M525.8 453.4Q531.3 445 541.3 445L881 445Q891 445 885.5 453.4L805.2 576.6Q799.7 585 789.7 585L450 585Q440 585 445.5 576.6Z"/>
+    <path d="M403.2 641.4Q408.7 633 418.7 633L567 633Q577 633 571.5 641.4L456.6 817.6Q451.2 826 441.2 826L292.9 826Q282.9 826 288.3 817.6Z"/>
   </g>
 </svg>
