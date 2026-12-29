@@ -253,8 +253,9 @@ test("SES is the primary sender; Mailtrap only when SES fails", async () => {
   const h = Object.fromEntries(b.Content.Simple.Headers.map((x) => [x.Name, x.Value]));
   assert.equal(h["In-Reply-To"], "<m1@example.com>");
   assert.equal(h["X-FATE-Ticket"], id);
+  assert.equal(h["Message-ID"], undefined); // SES menolak header ini
   assert.equal(a.row.provider_id, "ses:0108abc-1");
-  assert.equal(a.row.message_id, h["Message-ID"]);
+  assert.equal(a.row.message_id, "<0108abc-1@ap-southeast-2.amazonses.com>");
 
   // pengguna membalas; SES mengganti Message-ID jadi <MessageId@region.amazonses.com>: tetap masuk tiket ini
   const raw = rawMail({ subject: "Tanpa nomor", body: "Balasan.", mid: "<u9@example.com>" })

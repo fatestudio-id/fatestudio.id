@@ -197,7 +197,8 @@ async function sendViaSes(env, msg, fetchFn) {
     ReplyToAddresses: [msg.from],
     Content: { Simple: {
       Subject: part(msg.subject), Body: { Text: part(msg.text) },
-      Headers: Object.entries(msg.headers).map(([Name, Value]) => ({ Name, Value })),
+      // SES menolak Message-ID buatan sendiri (SES selalu memasang <MessageId@region.amazonses.com>)
+      Headers: Object.entries(msg.headers).filter(([n]) => n !== "Message-ID").map(([Name, Value]) => ({ Name, Value })),
     } },
     EmailTags: [{ Name: "kind", Value: "support-reply" }],
     ...(env.SES_CONFIG_SET ? { ConfigurationSetName: env.SES_CONFIG_SET } : {}),
@@ -270,5 +271,7 @@ export async function sendReply(env, ticket, draft, thread, fetchFn = fetch) {
     catch (e) { errors.push(errText(e)); }
   }
   if (!provider) throw new Error(errors.join("; lalu ") || "gagal");
-  return { messageId, providerId, provider, from: app.email, to: ticket.email, subject, inReplyTo: headers["In-Reply-To"] || null };
+  // Message-ID yang benar-benar diterima pengguna: buatan SES bila lewat SES, buatan kita bila lewat Mailtrap
+  const sentId = provider === "ses" ? `<${providerId.slice(4)}@${env.SES_REGION}.amazonses.com>` : messageId;
+  return { messageId: sentId, providerId, provider, from: app.email, to: ticket.email, subject, inReplyTo: headers["In-Reply-To"] || null };
 }
