@@ -1,6 +1,9 @@
 {
-  // Worker dukungan FATE Studio. Secret (wrangler secret put): NOTIFY_TO, IP_SALT, TURNSTILE_SECRET (opsional).
-  // NOTIFY_TO harus alamat tujuan yang sudah terverifikasi di Cloudflare Email Routing.
+  // Worker dukungan FATE Studio. Secret (wrangler secret put): NOTIFY_TO, IP_SALT, TURNSTILE_SECRET (opsional),
+  // ADMIN_EMAILS (email yang boleh membuka /admin, pisah koma), MAILTRAP_API_KEY (kirim balasan).
+  // NOTIFY_TO harus alamat tujuan yang sudah terverifikasi di Cloudflare Email Routing; email masuk
+  // support@/support-zenoir@ juga diteruskan ke sana (atau ke FORWARD_TO bila diisi).
+  // ACCESS_AUD = tag AUD aplikasi Cloudflare Access "support-admin" (support.fatestudio.id/admin).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fatestudio-support",
   "main": "src/index.js",
@@ -13,7 +16,9 @@
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["support-form@fatestudio.id"] }],
   "vars": {
     "FROM_EMAIL": "support-form@fatestudio.id",
-    "ALLOWED_ORIGINS": "https://fatestudio.id"
+    "ALLOWED_ORIGINS": "https://fatestudio.id",
+    "ACCESS_TEAM_DOMAIN": "ancient-sun-21aa.cloudflareaccess.com",
+    "ACCESS_AUD": ""
   },
   "observability": { "enabled": true }
 }

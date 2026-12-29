@@ -1,0 +1,176 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPair, exportJWK, SignJWT, createLocalJWKSet } from "jose";
+import { makeD1 } from "./d1.js";
+import worker from "../src/index.js";
+import { handleAdmin } from "../src/admin.js";
+import { findTicketId, replySubject, htmlToText, appForAddress } from "../src/mail.js";
+
+// ---- email masuk
+function rawMail({ from = "Budi <budi@example.com>", to = "support-zenoir@fatestudio.id", subject = "Tidak bisa login", body = "Halo, OTP tidak masuk.", mid = "<m1@example.com>" } = {}) {
+  return [`From: ${from}`, `To: ${to}`, `Subject: ${subject}`, `Message-ID: ${mid}`, "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=utf-8", "", body].join("\r\n");
+}
+function message(raw, { to = "support-zenoir@fatestudio.id", from = "budi@example.com", headers = {} } = {}) {
+  const forwarded = [], rejected = [];
+  return {
+    from, to, headers: new Headers(headers), raw: new Response(raw).body, rawSize: raw.length,
+    async forward(rcpt, h) { forwarded.push({ rcpt, ticket: h?.get("X-FATE-Ticket") ?? null }); },
+    setReject(r) { rejected.push(r); },
+    forwarded, rejected,
+  };
+}
+const envBase = () => ({ DB: makeD1(), NOTIFY_TO: "inbox@example.org" });
+
+test("helpers", () => {
+  assert.equal(findTicketId("Re: Login (fs-261229-tt8k8)"), "FS-261229-TT8K8");
+  assert.equal(findTicketId("Tanpa nomor"), null);
+  assert.equal(appForAddress("Support-Zenoir@fatestudio.id"), "zenoir");
+  assert.equal(appForAddress("support@fatestudio.id"), "other");
+  assert.equal(replySubject({ id: "FS-261229-AAAAA", subject: "Re: RE: Login gagal" }), "Re: Login gagal (FS-261229-AAAAA)");
+  assert.equal(replySubject({ id: "FS-261229-AAAAA", subject: "Login (FS-261229-AAAAA)" }), "Re: Login (FS-261229-AAAAA)");
+  assert.equal(htmlToText("<p>Halo&nbsp;<b>A</b></p><script>x</script>baris<br>dua &amp; tiga"), "Halo A\nbaris\ndua & tiga");
+});
+
+test("new email creates a ticket for the app and is still forwarded", async () => {
+  const env = envBase();
+  const m = message(rawMail());
+  await worker.email(m, env);
+  const t = env.DB.sqlite.prepare("SELECT * FROM tickets").get();
+  assert.equal(t.app, "zenoir");
+  assert.equal(t.source, "email");
+  assert.equal(t.email, "budi@example.com");
+  assert.equal(t.name, "Budi");
+  assert.equal(t.status, "baru");
+  assert.match(t.message, /OTP tidak masuk/);
+  assert.deepEqual(m.forwarded, [{ rcpt: "inbox@example.org", ticket: t.id }]);
+
+  // server pengirim mengulang email yang sama: tidak dobel
+  await worker.email(message(rawMail()), env);
+  assert.equal(env.DB.sqlite.prepare("SELECT count(*) n FROM tickets").get().n, 1);
+});
+
+test("reply with ticket number joins the thread and reopens it", async () => {
+  const env = envBase();
+  await worker.email(message(rawMail()), env);
+  const id = env.DB.sqlite.prepare("SELECT id FROM tickets").get().id;
+  env.DB.sqlite.prepare("UPDATE tickets SET status = 'dibalas' WHERE id = ?").run(id);
+  await worker.email(message(rawMail({ subject: `Re: Tidak bisa login (${id})`, body: "Masih belum bisa.", mid: "<m2@example.com>" })), env);
+  const msgs = env.DB.sqlite.prepare("SELECT * FROM ticket_messages").all();
+  assert.equal(msgs.length, 1);
+  assert.equal(msgs[0].direction, "in");
+  assert.equal(msgs[0].ticket_id, id);
+  assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "baru");
+
+  // balasan otomatis tidak membuka ulang tiket
+  env.DB.sqlite.prepare("UPDATE tickets SET status = 'selesai'").run();
+  await worker.email(message(rawMail({ subject: `Auto: Re: (${id})`, mid: "<m3@example.com>" }), { headers: { "auto-submitted": "auto-replied" } }), env);
+  assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "selesai");
+});
+
+test("storage failure still forwards the email", async () => {
+  const env = { DB: { prepare() { throw new Error("d1 down"); } }, NOTIFY_TO: "inbox@example.org" };
+  const m = message(rawMail());
+  const orig = console.error; console.error = () => {};
+  try { await worker.email(m, env); } finally { console.error = orig; }
+  assert.deepEqual(m.forwarded, [{ rcpt: "inbox@example.org", ticket: null }]);
+});
+
+// ---- monitor /admin
+const TEAM = "t.cloudflareaccess.com", AUD = "aud-tag";
+const { publicKey, privateKey } = await generateKeyPair("RS256");
+const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "RS256" };
+const deps = { accessJwks: createLocalJWKSet({ keys: [jwk] }) };
+const token = (email = "Admin@FateStudio.id", aud = AUD) => new SignJWT({ email })
+  .setProtectedHeader({ alg: "RS256", kid: "k1" }).setIssuer(`https://${TEAM}`).setAudience(aud).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+
+function adminEnv() {
+  return { ...envBase(), ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ADMIN_EMAILS: "admin@fatestudio.id", MAILTRAP_API_KEY: "k" };
+}
+async function call(env, path, { method = "GET", body, jwt, origin = "https://support.fatestudio.id", d = deps } = {}) {
+  const headers = { "cf-access-jwt-assertion": jwt ?? (await token()) };
+  if (body !== undefined) { headers["content-type"] = "application/json"; headers.origin = origin; }
+  return handleAdmin(new Request("https://support.fatestudio.id" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, d);
+}
+async function seed(env) {
+  await worker.email(message(rawMail()), env);
+  return env.DB.sqlite.prepare("SELECT id FROM tickets").get().id;
+}
+
+test("admin requires a valid Access token for an allowed email", async () => {
+  const env = adminEnv();
+  assert.equal((await handleAdmin(new Request("https://support.fatestudio.id/admin"), env, deps)).status, 403);
+  assert.equal((await call(env, "/admin", { jwt: await token("orang@lain.com") })).status, 403);
+  assert.equal((await call(env, "/admin", { jwt: await token(undefined, "aud-lain") })).status, 403);
+  assert.equal((await call({ ...env, ADMIN_EMAILS: "" }, "/admin")).status, 403);
+  const ok = await call(env, "/admin");
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get("content-security-policy"), /script-src 'self'/);
+  assert.match(await ok.text(), /Monitor Dukungan/);
+  assert.equal((await call(env, "/admin/app.js")).headers.get("content-type"), "text/javascript; charset=utf-8");
+});
+
+test("list, detail and status", async () => {
+  const env = adminEnv();
+  const id = await seed(env);
+  const list = await (await call(env, "/admin/api/tickets?status=baru")).json();
+  assert.equal(list.tickets.length, 1);
+  assert.equal(list.counts.baru, 1);
+  assert.equal((await (await call(env, "/admin/api/tickets?q=budi")).json()).tickets.length, 1);
+  assert.equal((await (await call(env, "/admin/api/tickets?q=100%25")).json()).tickets.length, 0);
+  const one = await (await call(env, `/admin/api/tickets/${id}`)).json();
+  assert.equal(one.ticket.id, id);
+  assert.equal((await call(env, `/admin/api/tickets/${id}/status`, { method: "POST", body: { status: "selesai" } })).status, 200);
+  assert.equal((await call(env, `/admin/api/tickets/${id}/status`, { method: "POST", body: { status: "aneh" } })).status, 400);
+  assert.equal((await call(env, `/admin/api/tickets/${id}/status`, { method: "POST", body: { status: "spam" }, origin: "https://evil.example" })).status, 403);
+});
+
+test("draft, edit and send through Mailtrap once", async () => {
+  const env = adminEnv();
+  const id = await seed(env);
+  const sent = [];
+  const d = { ...deps, fetch: async (url, init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return Response.json({ success: true, message_ids: ["mt-1"] }); } };
+  const r = await call(env, `/admin/api/tickets/${id}/drafts`, { method: "POST", body: { body: "Halo Budi, coba ini." } });
+  assert.equal(r.status, 201);
+  const mid = (await r.json()).id;
+  assert.equal((await call(env, `/admin/api/messages/${mid}`, { method: "PUT", body: { body: "Halo Budi, coba langkah ini." } })).status, 200);
+  assert.equal((await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d })).status, 200);
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, "https://send.api.mailtrap.io/api/send");
+  assert.equal(sent[0].init.headers.Authorization, "Bearer k");
+  const p = sent[0].body;
+  assert.equal(p.from.email, "support-zenoir@fatestudio.id");
+  assert.equal(p.reply_to.email, "support-zenoir@fatestudio.id");
+  assert.deepEqual(p.to, [{ email: "budi@example.com", name: "Budi" }]);
+  assert.equal(p.subject, `Re: Tidak bisa login (${id})`);
+  assert.equal(p.headers["In-Reply-To"], "<m1@example.com>");
+  assert.match(p.text, /^Halo Budi, coba langkah ini\.\n\n--\nTiket FS-/);
+
+  const row = env.DB.sqlite.prepare("SELECT * FROM ticket_messages WHERE id = ?").get(mid);
+  assert.equal(row.status, "sent");
+  assert.equal(row.message_id, "mt-1");
+  assert.equal(row.author, "admin@fatestudio.id");
+  assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "dibalas");
+  // kirim dua kali / ubah setelah terkirim ditolak
+  assert.equal((await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d })).status, 409);
+  assert.equal((await call(env, `/admin/api/messages/${mid}`, { method: "PUT", body: { body: "x y" } })).status, 409);
+  assert.equal(sent.length, 1);
+});
+
+test("failed send is recorded and can be edited and retried", async () => {
+  const env = adminEnv();
+  const id = await seed(env);
+  const mid = (await (await call(env, `/admin/api/tickets/${id}/drafts`, { method: "POST", body: { body: "Halo." } })).json()).id;
+  const bad = { ...deps, fetch: async () => Response.json({ success: false, errors: ["quota"] }, { status: 400 }) };
+  const orig = console.error; console.error = () => {};
+  let r;
+  try { r = await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d: bad }); } finally { console.error = orig; }
+  assert.equal(r.status, 502);
+  const row = env.DB.sqlite.prepare("SELECT status, error FROM ticket_messages WHERE id = ?").get(mid);
+  assert.equal(row.status, "failed");
+  assert.match(row.error, /quota/);
+  assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "baru");
+  assert.equal((await call(env, `/admin/api/messages/${mid}`, { method: "PUT", body: { body: "Halo lagi." } })).status, 200);
+  assert.equal((await call(env, `/admin/api/messages/${mid}`, { method: "DELETE", body: {} })).status, 200);
+});

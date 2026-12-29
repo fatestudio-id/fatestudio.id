@@ -1,9 +1,13 @@
 // Worker dukungan FATE Studio (support.fatestudio.id). Terpisah dari backend aplikasi mana pun.
 //   POST /api/tickets   simpan tiket ke D1, kirim notifikasi ke kotak masuk dukungan (Reply-To = pengirim)
 //   GET  /health        cek hidup
+//   /admin/*            web monitor tiket (Cloudflare Access + ADMIN_EMAILS), lihat src/admin.js
 //   lainnya             301 ke halaman dukungan fatestudio.id/support/
+//   email()             email ke support@/support-zenoir@: dicatat di utas tiket lalu diteruskan, lihat src/mail.js
 import { APPS } from "./apps.js";
 import { validateTicket, ticketId } from "./validate.js";
+import { handleEmail } from "./mail.js";
+import { handleAdmin } from "./admin.js";
 
 const PAGE = "https://fatestudio.id/support/";
 const LIMIT_PER_IP_HOUR = 5;
@@ -18,7 +22,11 @@ export default {
       return cors(request, env, json({ ok: false, error: "method_not_allowed" }, 405));
     }
     if (url.pathname === "/health") return json({ ok: true });
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return handleAdmin(request, env);
     return Response.redirect(PAGE, 301);
+  },
+  async email(message, env) {
+    await handleEmail(message, env);
   },
 };
 
@@ -54,8 +62,8 @@ async function createTicket(request, env) {
 
   const id = ticketId();
   await env.DB.prepare(
-    "INSERT INTO tickets (id, app, name, email, subject, message, app_version, device, lang, ip_hash, user_agent)" +
-      " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+    "INSERT INTO tickets (id, app, name, email, subject, message, app_version, device, lang, ip_hash, user_agent, updated_at)" +
+      " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
   ).bind(id, t.app, t.name || null, t.email, t.subject, t.message, t.app_version || null, t.device || null, t.lang,
     ipHash, (request.headers.get("user-agent") || "").slice(0, 300)).run();
 
