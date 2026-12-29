@@ -11,7 +11,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"Organization","name":"PT Fajartama Teknologi Rayacita","alternateName":"FATE Studio","url":"https://fatestudio.id","contactPoint":[{"@type":"ContactPoint","contactType":"customer support","email":"support@fatestudio.id","availableLanguage":["Indonesian","English"],"url":"https://fatestudio.id/support/"}]}
+{"@context":"https://schema.org","@type":"Organization","name":"PT Fajartama Teknologi Rayacita","alternateName":"FATE Studio","url":"https://fatestudio.id","contactPoint":[{"@type":"ContactPoint","contactType":"customer support","email":"support@fatestudio.id","availableLanguage":["Indonesian","English"],"url":"https://fatestudio.id/support/"},{"@type":"ContactPoint","contactType":"customer support","email":"support-zenoir@fatestudio.id","areaServed":"ID","availableLanguage":["Indonesian","English"],"name":"Zenoir Guard"}]}
 </script>
 <style>
   @font-face {
@@ -55,6 +55,28 @@
     border-radius: 99px; font-weight: 700; text-decoration: none; color: #000;
     background: linear-gradient(90deg, #FFFFFF, #9CC8FF); }
   .btn:hover { filter: brightness(1.05); }
+  body { accent-color: var(--accent); }
+  fieldset.picker { border: 0; margin: 0; padding: 0; min-width: 0; }
+  fieldset.picker legend { padding: 0; font-size: clamp(1.5rem, 3.2vw, 2rem); line-height: 1.15; letter-spacing: -.03em;
+    font-weight: 720; margin-bottom: 1.25rem; }
+  .options { display: grid; gap: .75rem; }
+  @media (min-width: 46rem) { .options { grid-template-columns: 1fr 1fr; } }
+  .option { display: flex; gap: .9rem; align-items: center; min-height: 3.5rem; padding: 1rem 1.25rem; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .option:has(input:checked) { border-color: var(--accent); background: #0b1626; }
+  .option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .option input { width: 1.25rem; height: 1.25rem; margin: 0; flex: none; }
+  .option img { width: 2rem; height: 2rem; filter: brightness(0) invert(1); flex: none; }
+  .option strong { display: block; }
+  .option small { color: var(--muted); font-size: .9rem; }
+  .hint { color: var(--muted); margin: 1.25rem 0 0; }
+  .panel { display: none; margin-top: 1.25rem; }
+  .pick:has(#app-zenoir:checked) #panel-zenoir,
+  .pick:has(#app-other:checked) #panel-other { display: block; }
+  .pick:has(input:checked) .hint { display: none; }
+  @supports not selector(:has(*)) { .panel { display: block; } .hint { display: none; } }
+  .panel .contact { margin-bottom: 1rem; }
+  .btns { display: flex; flex-wrap: wrap; gap: .75rem; }
   ul.check { margin: 0; padding-left: 1.2rem; color: var(--muted); }
   ul.check li { margin-bottom: .35rem; }
   ul.check strong { color: var(--text); }
@@ -91,20 +113,67 @@
   <div class="wrap hero">
     <span class="eyebrow"><span lang="id">Dukungan</span><span lang="en">Support</span></span>
     <h1><span lang="id">Butuh bantuan?</span><span lang="en">Need help?</span></h1>
-    <p class="lede" lang="id">Tim FATE Studio siap membantu pertanyaan, kendala, dan masukan untuk semua aplikasi kami, di Android maupun Windows.</p>
-    <p class="lede" lang="en">The FATE Studio team is here to help with questions, problems, and feedback for all of our apps, on Android and Windows.</p>
+    <p class="lede" lang="id">Tim FATE Studio siap membantu pertanyaan, kendala, dan masukan untuk semua aplikasi kami. Pilih aplikasinya, lalu hubungi tim dukungan yang menanganinya.</p>
+    <p class="lede" lang="en">The FATE Studio team is here to help with questions, problems, and feedback for all of our apps. Choose the app, then contact the team that looks after it.</p>
   </div>
 
   <section>
-    <div class="wrap">
-      <div class="card contact">
-        <div>
-          <h2 style="margin:0"><span lang="id">Hubungi kami</span><span lang="en">Contact us</span></h2>
-          <a class="addr" href="mailto:support@fatestudio.id">support@fatestudio.id</a>
-          <p lang="id" style="margin-top:.5rem">Kami membalas dalam bahasa Indonesia atau Inggris, biasanya dalam 2 hari kerja (Senin sampai Jumat, WIB).</p>
-          <p lang="en" style="margin-top:.5rem">We reply in Indonesian or English, usually within 2 business days (Monday to Friday, Western Indonesia Time, UTC+7).</p>
+    <div class="wrap pick">
+      <fieldset class="picker">
+        <legend><span lang="id">Butuh bantuan untuk aplikasi apa?</span><span lang="en">Which app do you need help with?</span></legend>
+        <div class="options">
+          <label class="option" for="app-zenoir">
+            <input type="radio" id="app-zenoir" name="app" value="zenoir" aria-controls="panel-zenoir">
+            <img src="/zenoir-glyph.svg" alt="" width="32" height="32">
+            <span><strong>Zenoir Guard</strong>
+              <small lang="id">Penolak panggilan spam dan SMS penipuan, Android</small>
+              <small lang="en">Spam call and scam SMS protection, Android</small></span>
+          </label>
+          <label class="option" for="app-other">
+            <input type="radio" id="app-other" name="app" value="other" aria-controls="panel-other">
+            <span><strong><span lang="id">Aplikasi lain atau pertanyaan umum</span><span lang="en">Another app or a general question</span></strong>
+              <small lang="id">Termasuk aplikasi Windows dari Microsoft Store</small>
+              <small lang="en">Including Windows apps from the Microsoft Store</small></span>
+          </label>
         </div>
-        <a class="btn" href="mailto:support@fatestudio.id"><span lang="id">Kirim email</span><span lang="en">Send an email</span></a>
+      </fieldset>
+      <p class="hint" lang="id">Pilih aplikasi untuk melihat cara menghubungi tim dukungannya.</p>
+      <p class="hint" lang="en">Choose an app to see how to reach its support team.</p>
+
+      <div class="panel" id="panel-zenoir">
+        <div class="card contact">
+          <div>
+            <h2 style="margin:0"><span lang="id">Dukungan Zenoir Guard</span><span lang="en">Zenoir Guard support</span></h2>
+            <a class="addr" href="mailto:support-zenoir@fatestudio.id">support-zenoir@fatestudio.id</a>
+            <p lang="id" style="margin-top:.5rem">Kirim laporan atau pertanyaan tentang Zenoir Guard ke alamat ini. Kami membalas dalam bahasa Indonesia atau Inggris, biasanya dalam 2 hari kerja.</p>
+            <p lang="en" style="margin-top:.5rem">Send reports or questions about Zenoir Guard to this address. We reply in Indonesian or English, usually within 2 business days.</p>
+          </div>
+          <div class="btns"><a class="btn" lang="id" href="mailto:support-zenoir@fatestudio.id?subject=%5BZenoir%20Guard%5D%20Butuh%20bantuan&amp;body=Aplikasi%3A%20Zenoir%20Guard%0AVersi%20aplikasi%3A%20%0APerangkat%20dan%20sistem%20operasi%3A%20%0A%0AApa%20yang%20terjadi%3A%0A%0ALangkah%20untuk%20memunculkannya%3A%0A%0A">Tulis email ke tim dukungan</a><a class="btn" lang="en" href="mailto:support-zenoir@fatestudio.id?subject=%5BZenoir%20Guard%5D%20Support%20request&amp;body=App%3A%20Zenoir%20Guard%0AApp%20version%3A%20%0ADevice%20and%20operating%20system%3A%20%0A%0AWhat%20happened%3A%0A%0ASteps%20to%20reproduce%3A%0A%0A">Email the support team</a></div>
+        </div>
+        <div class="links" lang="id">
+          <a href="https://zenoir.fatestudio.id/">Situs Zenoir Guard</a>
+          <a href="https://zenoir.fatestudio.id/privasi/">Kebijakan privasi</a>
+          <a href="https://zenoir.fatestudio.id/ketentuan/">Ketentuan layanan</a>
+          <a href="https://zenoir.fatestudio.id/hapus-akun/">Hapus akun</a>
+        </div>
+        <div class="links" lang="en">
+          <a href="https://zenoir.fatestudio.id/">Zenoir Guard website</a>
+          <a href="https://zenoir.fatestudio.id/privacy/">Privacy policy</a>
+          <a href="https://zenoir.fatestudio.id/terms/">Terms of service</a>
+          <a href="https://zenoir.fatestudio.id/delete-account/">Delete account</a>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-other">
+        <div class="card contact">
+          <div>
+            <h2 style="margin:0"><span lang="id">Dukungan FATE Studio</span><span lang="en">FATE Studio support</span></h2>
+            <a class="addr" href="mailto:support@fatestudio.id">support@fatestudio.id</a>
+            <p lang="id" style="margin-top:.5rem">Untuk aplikasi kami yang lain, termasuk aplikasi Windows dari Microsoft Store, atau pertanyaan umum. Sebutkan nama aplikasinya. Kami membalas dalam bahasa Indonesia atau Inggris, biasanya dalam 2 hari kerja.</p>
+            <p lang="en" style="margin-top:.5rem">For our other apps, including Windows apps from the Microsoft Store, or general questions. Please mention the app name. We reply in Indonesian or English, usually within 2 business days.</p>
+          </div>
+          <div class="btns"><a class="btn" lang="id" href="mailto:support@fatestudio.id?subject=%5BFATE%20Studio%5D%20Butuh%20bantuan&amp;body=Nama%20aplikasi%3A%20%0AVersi%20aplikasi%3A%20%0APerangkat%20dan%20sistem%20operasi%3A%20%0A%0AApa%20yang%20terjadi%3A%0A%0ALangkah%20untuk%20memunculkannya%3A%0A%0A">Tulis email ke tim dukungan</a><a class="btn" lang="en" href="mailto:support@fatestudio.id?subject=%5BFATE%20Studio%5D%20Support%20request&amp;body=App%20name%3A%20%0AApp%20version%3A%20%0ADevice%20and%20operating%20system%3A%20%0A%0AWhat%20happened%3A%0A%0ASteps%20to%20reproduce%3A%0A%0A">Email the support team</a></div>
+        </div>
       </div>
     </div>
   </section>
@@ -124,38 +193,6 @@
         <li><strong>What happened</strong> and the steps to reproduce it.</li>
         <li><strong>Screenshots</strong> if you have them. Never send passwords or one-time codes.</li>
       </ul>
-    </div>
-  </section>
-
-  <section>
-    <div class="wrap">
-      <h2><span lang="id">Aplikasi kami</span><span lang="en">Our apps</span></h2>
-      <div class="grid two">
-        <div class="card">
-          <div class="product-head"><img src="/zenoir-glyph.svg" alt="" width="40" height="40"><h3>Zenoir Guard</h3></div>
-          <p lang="id">Penolak panggilan spam dan pendeteksi SMS penipuan untuk Android.</p>
-          <p lang="en">Spam call blocker and scam SMS detector for Android.</p>
-          <p><span lang="id">Dukungan khusus:</span><span lang="en">Dedicated support:</span>
-            <a href="mailto:support-zenoir@fatestudio.id">support-zenoir@fatestudio.id</a></p>
-          <div class="links" lang="id">
-            <a href="https://zenoir.fatestudio.id/">Situs</a>
-            <a href="https://zenoir.fatestudio.id/privasi/">Kebijakan privasi</a>
-            <a href="https://zenoir.fatestudio.id/ketentuan/">Ketentuan layanan</a>
-            <a href="https://zenoir.fatestudio.id/hapus-akun/">Hapus akun</a>
-          </div>
-          <div class="links" lang="en">
-            <a href="https://zenoir.fatestudio.id/">Website</a>
-            <a href="https://zenoir.fatestudio.id/privacy/">Privacy policy</a>
-            <a href="https://zenoir.fatestudio.id/terms/">Terms of service</a>
-            <a href="https://zenoir.fatestudio.id/delete-account/">Delete account</a>
-          </div>
-        </div>
-        <div class="card">
-          <h3><span lang="id">Aplikasi FATE Studio lainnya</span><span lang="en">Other FATE Studio apps</span></h3>
-          <p lang="id">Untuk aplikasi kami yang lain, termasuk aplikasi Windows dari Microsoft Store, hubungi <a href="mailto:support@fatestudio.id">support@fatestudio.id</a> dan sebutkan nama aplikasinya.</p>
-          <p lang="en">For our other apps, including Windows apps from the Microsoft Store, contact <a href="mailto:support@fatestudio.id">support@fatestudio.id</a> and mention the app name.</p>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -197,6 +234,8 @@
     var saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
     set(q || saved || ((navigator.language || 'id').toLowerCase().indexOf('id') === 0 ? 'id' : 'en'));
     btns.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.set); }); });
+    var app = (location.search.match(/[?&]app=(zenoir|other)/) || [])[1];
+    if (app) { var r = document.getElementById('app-' + app); if (r) r.checked = true; }
   })();
 </script>
 </body>
