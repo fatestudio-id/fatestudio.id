@@ -8,7 +8,7 @@
   "workers_dev": false,
   "routes": [{ "pattern": "support.fatestudio.id", "custom_domain": true }],
   "d1_databases": [
-    { "binding": "DB", "database_name": "fatestudio-support", "database_id": "PENDING", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "fatestudio-support", "database_id": "abec45da-3c1a-4612-80ba-8ac7ec9f555a", "migrations_dir": "migrations" }
   ],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["support-form@fatestudio.id"] }],
   "vars": {
