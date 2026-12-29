@@ -18,7 +18,7 @@
     "FROM_EMAIL": "support-form@fatestudio.id",
     "ALLOWED_ORIGINS": "https://fatestudio.id",
     "ACCESS_TEAM_DOMAIN": "ancient-sun-21aa.cloudflareaccess.com",
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "f206885bf04d9a579fbbd32d172fa70ba44f2db769ea73db943646228eb882f7"
   },
   "observability": { "enabled": true }
 }
