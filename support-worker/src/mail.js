@@ -81,7 +81,7 @@ export async function storeInbound(message, env) {
     if (dup) return dup.id;
   }
 
-  const existing = findTicketId(subject);
+  const existing = findTicketId(subject) || (await ticketByHeaders(env, mail));
   if (existing) {
     const t = await env.DB.prepare("SELECT id, status FROM tickets WHERE id = ?1").bind(existing).first();
     if (t) {
@@ -110,6 +110,17 @@ export async function storeInbound(message, env) {
   return id;
 }
 
+/** Nomor tiket dari In-Reply-To/References (pengguna mengganti subjek tapi membalas email kita). */
+async function ticketByHeaders(env, mail) {
+  const ids = [...new Set(`${mail.inReplyTo || ""} ${mail.references || ""}`.match(/<[^<>\s]+>/g) || [])].slice(-20);
+  if (!ids.length) return null;
+  const ph = ids.map((_, i) => `?${i + 1}`).join(", ");
+  const r = await env.DB.prepare(
+    `SELECT ticket_id AS id FROM ticket_messages WHERE message_id IN (${ph}) UNION ALL SELECT id FROM tickets WHERE source_message_id IN (${ph}) LIMIT 1`,
+  ).bind(...ids).first();
+  return r?.id || null;
+}
+
 function isAutoReply(message) {
   const h = message.headers;
   const auto = (h?.get("auto-submitted") || "no").toLowerCase();
@@ -117,35 +128,80 @@ function isAutoReply(message) {
   return auto !== "no" || ["bulk", "junk", "auto_reply"].includes(prec) || /^(mailer-daemon|postmaster)@/i.test(message.from || "");
 }
 
-/** Subjek balasan: "Re: <subjek asli> (FS-...)" tanpa Re: bertumpuk. */
-export function replySubject(ticket) {
-  const base = String(ticket.subject || "").replace(/^\s*((re|fwd?|aw)\s*:\s*)+/i, "");
-  return findTicketId(base) ? `Re: ${base}` : `Re: ${base} (${ticket.id})`;
+export const FIRST_SUBJECT = {
+  id: (id) => `Jawaban pertanyaan dengan nomor tiket ${id}`,
+  en: (id) => `Answer to your question, ticket number ${id}`,
+};
+const MAX_SUBJECT = 240;
+
+/**
+ * Subjek balasan berikutnya, gaya utas email:
+ *   balasan pertama  -> "Jawaban pertanyaan dengan nomor tiket FS-..."
+ *   selanjutnya      -> "Re: " + subjek pesan terakhir di utas (Re: bertumpuk seperti di kotak masuk)
+ * thread = pesan non-draf berurutan lama -> baru ({direction, status, subject}).
+ */
+export function nextSubject(ticket, thread = []) {
+  const sent = thread.filter((m) => m.direction === "out" && m.status === "sent" && m.subject);
+  if (!sent.length) return (ticket.lang === "en" ? FIRST_SUBJECT.en : FIRST_SUBJECT.id)(ticket.id);
+  const last = [...thread].reverse().find((m) => (m.direction === "in" || m.status === "sent") && m.subject);
+  // pengguna mengganti subjek (nomor tiket hilang) atau subjek terlalu panjang: kembali ke subjek balasan pertama
+  let base = last && findTicketId(last.subject) === ticket.id ? last.subject : sent[0].subject;
+  if (base.length + 4 > MAX_SUBJECT) base = sent[0].subject;
+  return `Re: ${base}`;
+}
+
+const angle = (id) => (id ? (String(id).startsWith("<") ? String(id) : `<${id}>`) : null);
+
+/** Kutipan pesan sebelumnya di bawah balasan, seperti tombol Balas di klien email. */
+export function quoteBlock(msg, lang) {
+  if (!msg?.body) return "";
+  const d = new Date(msg.at || Date.now());
+  const when = d.toLocaleString(lang === "en" ? "en-GB" : "id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+  const head = lang === "en" ? `On ${when}, ${msg.from} wrote:` : `Pada ${when}, ${msg.from} menulis:`;
+  let body = String(msg.body).replace(/\r\n/g, "\n").trim();
+  if (body.length > 8000) body = body.slice(0, 8000) + "\n[...]";
+  return `\n\n${head}\n` + body.split("\n").map((l) => (l.startsWith(">") ? ">" + l : "> " + l)).join("\n");
+}
+
+/**
+ * Bentuk utas untuk sendReply dari tiket + pesan D1 (non-draf, urut lama -> baru):
+ * pesan pertama tiket (form/email) jadi entri awal.
+ */
+export function buildThread(ticket, messages) {
+  const first = { direction: "in", status: "received", subject: ticket.subject, body: ticket.message, from: ticket.email,
+    at: ticket.created_at, message_id: ticket.source_message_id || null };
+  return [first, ...messages.filter((m) => m.status === "received" || m.status === "sent").map((m) => ({
+    direction: m.direction, status: m.status, subject: m.subject, body: m.body,
+    from: m.direction === "in" ? m.from_addr : m.from_addr || "", at: m.sent_at || m.created_at, message_id: m.message_id,
+  }))];
 }
 
 /**
  * Kirim draf lewat Mailtrap dari alamat dukungan aplikasi tiket. Reply-To = alamat yang sama,
- * jadi balasan pengguna masuk lagi lewat Email Routing dan tercatat di utas (nomor tiket di subjek).
+ * jadi balasan pengguna masuk lagi lewat Email Routing dan tercatat di utas (nomor tiket di subjek
+ * dan Message-ID kita di In-Reply-To/References).
  */
-export async function sendReply(env, ticket, draft, lastInbound, fetchFn = fetch) {
+export async function sendReply(env, ticket, draft, thread, fetchFn = fetch) {
   if (!env.MAILTRAP_API_KEY) throw new Error("MAILTRAP_API_KEY belum diatur");
   const app = APPS[ticket.app] || APPS.other;
   const en = ticket.lang === "en";
   const footer = en
     ? `\n\n--\nTicket ${ticket.id}. Reply to this email to continue the conversation.\nFATE Studio Support · https://fatestudio.id/support/`
     : `\n\n--\nTiket ${ticket.id}. Balas email ini untuk melanjutkan percakapan.\nDukungan FATE Studio · https://fatestudio.id/support/`;
-  const headers = {};
-  if (lastInbound?.message_id) {
-    const mid = lastInbound.message_id.startsWith("<") ? lastInbound.message_id : `<${lastInbound.message_id}>`;
-    headers["In-Reply-To"] = mid;
-    headers["References"] = mid;
-  }
+  const last = thread[thread.length - 1];
+  const messageId = `<${ticket.id.toLowerCase()}.${crypto.randomUUID()}@fatestudio.id>`;
+  const refs = [...new Set(thread.map((m) => angle(m.message_id)).filter((x) => x && /^<[^<>\s]+@[^<>\s]+>$/.test(x)))].slice(-20);
+  const headers = { "Message-ID": messageId, "X-FATE-Ticket": ticket.id };
+  const inReplyTo = last ? angle(last.message_id) : null;
+  if (inReplyTo && refs.includes(inReplyTo)) headers["In-Reply-To"] = inReplyTo;
+  if (refs.length) headers["References"] = refs.join(" ");
+  const subject = nextSubject(ticket, thread);
   const payload = {
     from: { email: app.email, name: ticket.app === "zenoir" ? "Zenoir Guard Support" : "FATE Studio Support" },
     to: [ticket.name ? { email: ticket.email, name: ticket.name } : { email: ticket.email }],
     reply_to: { email: app.email },
-    subject: replySubject(ticket),
-    text: draft.body.trim() + footer,
+    subject,
+    text: draft.body.trim() + footer + quoteBlock(last, ticket.lang),
     category: "support-reply",
     headers,
   };
@@ -156,5 +212,5 @@ export async function sendReply(env, ticket, draft, lastInbound, fetchFn = fetch
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.success === false) throw new Error(`Mailtrap ${r.status}: ${(d.errors || []).join("; ") || "gagal"}`);
-  return { messageId: d.message_ids?.[0] || null, from: app.email, to: ticket.email, subject: payload.subject, inReplyTo: headers["In-Reply-To"] || null };
+  return { messageId, providerId: d.message_ids?.[0] || null, from: app.email, to: ticket.email, subject, inReplyTo: headers["In-Reply-To"] || null };
 }

@@ -4,7 +4,7 @@ import { generateKeyPair, exportJWK, SignJWT, createLocalJWKSet } from "jose";
 import { makeD1 } from "./d1.js";
 import worker from "../src/index.js";
 import { handleAdmin } from "../src/admin.js";
-import { findTicketId, replySubject, htmlToText, appForAddress } from "../src/mail.js";
+import { findTicketId, nextSubject, quoteBlock, htmlToText, appForAddress } from "../src/mail.js";
 
 // ---- email masuk
 function rawMail({ from = "Budi <budi@example.com>", to = "support-zenoir@fatestudio.id", subject = "Tidak bisa login", body = "Halo, OTP tidak masuk.", mid = "<m1@example.com>" } = {}) {
@@ -27,8 +27,18 @@ test("helpers", () => {
   assert.equal(findTicketId("Tanpa nomor"), null);
   assert.equal(appForAddress("Support-Zenoir@fatestudio.id"), "zenoir");
   assert.equal(appForAddress("support@fatestudio.id"), "other");
-  assert.equal(replySubject({ id: "FS-261229-AAAAA", subject: "Re: RE: Login gagal" }), "Re: Login gagal (FS-261229-AAAAA)");
-  assert.equal(replySubject({ id: "FS-261229-AAAAA", subject: "Login (FS-261229-AAAAA)" }), "Re: Login (FS-261229-AAAAA)");
+  const T = { id: "FS-261229-AAAAA", lang: "id" };
+  const first = "Jawaban pertanyaan dengan nomor tiket FS-261229-AAAAA";
+  assert.equal(nextSubject(T, [{ direction: "in", status: "received", subject: "Login gagal" }]), first);
+  assert.equal(nextSubject({ ...T, lang: "en" }, []), "Answer to your question, ticket number FS-261229-AAAAA");
+  const sent1 = { direction: "out", status: "sent", subject: first };
+  assert.equal(nextSubject(T, [sent1]), `Re: ${first}`);
+  assert.equal(nextSubject(T, [sent1, { direction: "in", status: "received", subject: `Re: ${first}` }]), `Re: Re: ${first}`);
+  // subjek diganti pengguna (nomor hilang): kembali ke subjek balasan pertama
+  assert.equal(nextSubject(T, [sent1, { direction: "in", status: "received", subject: "Halo lagi" }]), `Re: ${first}`);
+  assert.equal(nextSubject(T, [sent1, { direction: "in", status: "received", subject: "Re: ".repeat(60) + first }]), `Re: ${first}`);
+  const q = quoteBlock({ body: "baris 1\n> lama", from: "a@b.c", at: "2026-12-29T03:00:00Z" }, "id");
+  assert.match(q, /\n\nPada .+ a@b\.c menulis:\n> baris 1\n>> lama$/);
   assert.equal(htmlToText("<p>Halo&nbsp;<b>A</b></p><script>x</script>baris<br>dua &amp; tiga"), "Halo A\nbaris\ndua & tiga");
 });
 
@@ -143,13 +153,16 @@ test("draft, edit and send through Mailtrap once", async () => {
   assert.equal(p.from.email, "support-zenoir@fatestudio.id");
   assert.equal(p.reply_to.email, "support-zenoir@fatestudio.id");
   assert.deepEqual(p.to, [{ email: "budi@example.com", name: "Budi" }]);
-  assert.equal(p.subject, `Re: Tidak bisa login (${id})`);
+  assert.equal(p.subject, `Jawaban pertanyaan dengan nomor tiket ${id}`);
   assert.equal(p.headers["In-Reply-To"], "<m1@example.com>");
-  assert.match(p.text, /^Halo Budi, coba langkah ini\.\n\n--\nTiket FS-/);
+  assert.equal(p.headers.References, "<m1@example.com>");
+  assert.match(p.headers["Message-ID"], new RegExp(`^<${id.toLowerCase()}\\.[0-9a-f-]{36}@fatestudio\\.id>$`));
+  assert.match(p.text, /^Halo Budi, coba langkah ini\.\n\n--\nTiket FS-[^\n]+\n[^\n]+\n\nPada .+ budi@example\.com menulis:\n> Halo, OTP tidak masuk\.$/);
 
   const row = env.DB.sqlite.prepare("SELECT * FROM ticket_messages WHERE id = ?").get(mid);
   assert.equal(row.status, "sent");
-  assert.equal(row.message_id, "mt-1");
+  assert.equal(row.message_id, p.headers["Message-ID"]);
+  assert.equal(row.provider_id, "mt-1");
   assert.equal(row.author, "admin@fatestudio.id");
   assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "dibalas");
   // kirim dua kali / ubah setelah terkirim ditolak
@@ -173,4 +186,38 @@ test("failed send is recorded and can be edited and retried", async () => {
   assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "baru");
   assert.equal((await call(env, `/admin/api/messages/${mid}`, { method: "PUT", body: { body: "Halo lagi." } })).status, 200);
   assert.equal((await call(env, `/admin/api/messages/${mid}`, { method: "DELETE", body: {} })).status, 200);
+});
+
+test("conversation: Re: stacks and replies thread by subject or by our Message-ID", async () => {
+  const env = adminEnv();
+  const id = await seed(env);
+  const sent = [];
+  const d = { ...deps, fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ success: true, message_ids: ["mt-" + sent.length] }); } };
+  const reply = async (text) => {
+    const mid = (await (await call(env, `/admin/api/tickets/${id}/drafts`, { method: "POST", body: { body: text } })).json()).id;
+    assert.equal((await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d })).status, 200);
+    return sent.at(-1);
+  };
+  const r1 = await reply("Jawaban satu.");
+  const first = `Jawaban pertanyaan dengan nomor tiket ${id}`;
+  assert.equal(r1.subject, first);
+
+  // pengguna membalas dari kotak masuknya
+  await worker.email(message(rawMail({ subject: `Re: ${first}`, body: "Masih gagal.\n\nPada 29 Des, Dukungan menulis:\n> Jawaban satu.", mid: "<u2@example.com>" })), env);
+  const detail = await (await call(env, `/admin/api/tickets/${id}`)).json();
+  assert.equal(detail.next_subject, `Re: Re: ${first}`);
+  const r2 = await reply("Jawaban dua.");
+  assert.equal(r2.subject, `Re: Re: ${first}`);
+  assert.equal(r2.headers["In-Reply-To"], "<u2@example.com>");
+  assert.equal(r2.headers.References.split(" ").length, 3);
+  assert.match(r2.text, /menulis:\n> Masih gagal\.\n> \n> Pada 29 Des, Dukungan menulis:\n>> Jawaban satu\.$/);
+
+  // pengguna mengganti subjek tapi tetap membalas email kita: masuk utas lewat In-Reply-To
+  const raw = rawMail({ subject: "Pertanyaan lain", body: "Satu lagi.", mid: "<u3@example.com>" })
+    .replace("MIME-Version", `In-Reply-To: ${r2.headers["Message-ID"]}\r\nMIME-Version`);
+  await worker.email(message(raw), env);
+  assert.equal(env.DB.sqlite.prepare("SELECT count(*) n FROM tickets").get().n, 1);
+  assert.equal(env.DB.sqlite.prepare("SELECT count(*) n FROM ticket_messages WHERE direction = 'in'").get().n, 2);
+  // subjek tanpa nomor: balasan berikutnya kembali ke subjek pertama
+  assert.equal((await reply("Jawaban tiga.")).subject, `Re: ${first}`);
 });

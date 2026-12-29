@@ -53,9 +53,10 @@ export const PAGE_HTML = `<!DOCTYPE html>
     </div>
     <ol id="thread" class="thread"></ol>
     <form id="new-draft" class="compose">
-      <label for="nd-body">Tulis draf balasan</label>
+      <label for="nd-body">Balas</label>
+      <p class="hint">Subjek email: <strong id="next-subject"></strong></p>
       <textarea id="nd-body" rows="8" maxlength="10000" required></textarea>
-      <p class="hint">Draf belum terkirim. Penanda nomor tiket dan alamat dukungan ditambahkan otomatis di bawah balasan.</p>
+      <p class="hint">Tersimpan sebagai draf dulu. Saat dikirim, nomor tiket dan kutipan pesan terakhir ditambahkan otomatis di bawah balasan.</p>
       <button type="submit">Simpan draf</button>
     </form>
   </section>
@@ -65,6 +66,7 @@ export const PAGE_HTML = `<!DOCTYPE html>
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h1 id="confirm-title">Kirim balasan ini?</h1>
   <p id="confirm-to"></p>
+  <p id="confirm-subject" class="muted"></p>
   <pre id="confirm-body"></pre>
   <form method="dialog" class="actions">
     <button value="cancel" autofocus>Batal</button>
@@ -121,14 +123,20 @@ h1 { font-size: 1.3rem; margin:.25rem 0 .5rem; overflow-wrap:anywhere; }
 .meta dt { color: var(--muted); }
 .meta dd { margin:0; overflow-wrap:anywhere; }
 .status-bar { display:flex; align-items:center; gap:.75rem; margin-bottom:1rem; }
-.thread { list-style:none; margin:0 0 1.5rem; padding:0; display:grid; gap:.75rem; }
-.msg { border:1px solid var(--line); border-radius:.8rem; padding:.75rem 1rem; background: var(--panel); }
-.msg.out { border-left: 4px solid var(--ok); }
-.msg.in { border-left: 4px solid var(--accent); }
-.msg.draft, .msg.failed, .msg.sending { border-left: 4px solid var(--warn); background: #171D2B; }
-.msg.failed { border-left-color: var(--bad); }
-.msg header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem .75rem; color: var(--muted); font-size:.85rem; margin-bottom:.4rem; }
+.thread { list-style:none; margin:0 0 1.5rem; padding:0; display:flex; flex-direction:column; gap:.75rem; }
+.day { align-self:center; font-size:.75rem; color: var(--muted); padding:.1rem .75rem; border:1px solid var(--line); border-radius:999px; }
+.msg { max-width: min(36rem, 90%); border:1px solid var(--line); border-radius:1rem; padding:.6rem .9rem; background: var(--panel); }
+.msg.in { align-self:flex-start; border-bottom-left-radius:.3rem; }
+.msg.out { align-self:flex-end; border-bottom-right-radius:.3rem; background:#13294A; border-color:#1F4479; }
+.msg.draft, .msg.failed, .msg.sending { align-self:flex-end; width: min(36rem, 100%); max-width:100%; background:#171D2B; border:1px dashed var(--warn); }
+.msg.failed { border-color: var(--bad); }
+.msg header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.15rem .75rem; color: var(--muted); font-size:.8rem; margin-bottom:.3rem; }
+.msg .who { font-weight:600; color: var(--text); }
+.msg .subj { font-size:.8rem; color: var(--muted); margin:0 0 .35rem; overflow-wrap:anywhere; }
 .msg .body { white-space: pre-wrap; overflow-wrap:anywhere; margin:0; font: inherit; }
+.msg details { margin-top:.4rem; font-size:.85rem; color: var(--muted); }
+.msg details summary { cursor:pointer; min-height:32px; line-height:32px; }
+.msg details pre { white-space: pre-wrap; overflow-wrap:anywhere; margin:.25rem 0 0; font: inherit; }
 .msg .err { color: var(--bad); font-size:.85rem; }
 .msg .actions, dialog .actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.6rem; }
 .compose { display:grid; gap:.5rem; }
@@ -157,6 +165,7 @@ const el = (tag, props = {}, ...kids) => {
 const STATUS = { baru: "Perlu dibalas", dibalas: "Dibalas", selesai: "Selesai", spam: "Spam" };
 let APPS = {};
 let current = null;
+let nextSubject = "";
 
 async function api(path, opts = {}) {
   const r = await fetch("/admin/api/" + path, {
@@ -225,7 +234,7 @@ async function loadList() {
 async function loadTicket(id) {
   try {
     const d = await api("tickets/" + encodeURIComponent(id));
-    current = d.ticket; renderTicket(d);
+    current = d.ticket; nextSubject = d.next_subject || ""; renderTicket(d);
   } catch (e) { $("#t-subject").textContent = "Gagal memuat: " + e.message; $("#thread").replaceChildren(); }
 }
 
@@ -241,26 +250,57 @@ function renderTicket({ ticket: t, messages }) {
   $("#t-status").value = t.status;
 
   const ol = $("#thread"); ol.replaceChildren();
-  ol.append(msgItem({ direction: "in", status: "received", from_addr: t.email, created_at: t.created_at, body: t.message }));
-  for (const m of messages) ol.append(msgItem(m));
+  const all = [{ direction: "in", status: "received", from_addr: t.email, created_at: t.created_at, body: t.message, subject: t.subject }, ...messages];
+  let lastDay = "";
+  for (const m of all) {
+    const when = m.sent_at || m.created_at;
+    const day = when ? new Date(when).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+    if (day && day !== lastDay) { ol.append(el("li", { class: "day", text: day })); lastDay = day; }
+    ol.append(msgItem(m, t));
+  }
+  $("#next-subject").textContent = nextSubject;
   $("#nd-body").value = "";
 }
 
-function msgItem(m) {
+// pisahkan teks baru dari kutipan email sebelumnya ("Pada ... menulis:", "On ... wrote:", baris ">")
+const QUOTE_RE = /^(On\\s.+wrote:|Pada\\s.+menulis:|Le\\s.+a écrit\\s?:|Am\\s.+schrieb.+:|-{2,}\\s*(Original Message|Pesan Asli)\\s*-{2,}|From:\\s.+|Dari:\\s.+|>.*)$/im;
+function splitQuote(body) {
+  const lines = String(body || "").split("\\n");
+  for (let i = 1; i < lines.length; i++) {
+    // "On ... wrote:" kadang terpotong dua baris
+    const two = lines[i] + " " + (lines[i + 1] || "");
+    if (QUOTE_RE.test(lines[i]) || /^(On\\s.+wrote:|Pada\\s.+menulis:)$/i.test(two.trim())) {
+      const main = lines.slice(0, i).join("\\n").trim();
+      if (main) return [main, lines.slice(i).join("\\n").trim()];
+    }
+  }
+  return [String(body || "").trim(), ""];
+}
+
+function msgItem(m, t) {
   const isDraft = m.status === "draft" || m.status === "failed";
-  const label = m.direction === "in" ? "Dari " + (m.from_addr || "") :
-    m.status === "sent" ? "Terkirim ke " + (m.to_addr || "") + (m.author ? " · disetujui " + m.author : "") :
-    m.status === "failed" ? "Gagal terkirim" : m.status === "sending" ? "Sedang dikirim" : "Draf" + (m.author ? " oleh " + m.author : "");
+  const who = m.direction === "in" ? (m.from_addr === t.email && t.name ? t.name : m.from_addr || t.email) : "FATE Studio";
+  const note = m.direction === "in" ? "" :
+    m.status === "sent" ? "terkirim" + (m.author ? " · " + m.author : "") :
+    m.status === "failed" ? "gagal terkirim" : m.status === "sending" ? "sedang dikirim" : "draf" + (m.author ? " · " + m.author : "");
+  const when = m.sent_at || m.created_at;
   const li = el("li", { class: "msg " + (m.direction === "in" ? "in" : "out") + " " + m.status },
-    el("header", {}, el("span", { text: label }), el("time", { datetime: m.sent_at || m.created_at, text: fmt(m.sent_at || m.created_at) })));
+    el("header", {}, el("span", {}, el("span", { class: "who", text: who }), note ? " · " + note : ""),
+      el("time", { datetime: when, text: when ? new Date(when).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "" })));
+  if (m.subject && !isDraft) li.append(el("p", { class: "subj", text: m.subject }));
   if (m.attachments) {
     try { li.append(el("p", { class: "muted", text: "Lampiran: " + JSON.parse(m.attachments).map((a) => a.filename).join(", ") })); } catch {}
   }
   if (m.error) li.append(el("p", { class: "err", text: m.error }));
-  if (!isDraft) { li.append(el("pre", { class: "body", text: m.body })); return li; }
+  if (!isDraft) {
+    const [main, quoted] = m.direction === "in" ? splitQuote(m.body) : [m.body, ""];
+    li.append(el("pre", { class: "body", text: main }));
+    if (quoted) li.append(el("details", {}, el("summary", { text: "Tampilkan kutipan" }), el("pre", { text: quoted })));
+    return li;
+  }
 
   const ta = el("textarea", { rows: "8", maxlength: "10000", "aria-label": "Isi draf" }); ta.value = m.body;
-  li.append(ta, el("div", { class: "actions" },
+  li.append(el("p", { class: "subj", text: "Subjek: " + nextSubject }), ta, el("div", { class: "actions" },
     el("button", { type: "button", class: "primary", text: "Kirim…", onclick: (e) => onSend(m, ta, e.currentTarget) }),
     el("button", { type: "button", text: "Simpan perubahan", onclick: (e) => onSaveDraft(m, ta, e.currentTarget) }),
     el("button", { type: "button", class: "danger", text: "Hapus draf", onclick: (e) => onDeleteDraft(m, e.currentTarget) })));
@@ -292,6 +332,7 @@ function onSend(m, ta, btn) {
   const dlg = $("#confirm");
   $("#confirm-to").textContent = "Ke " + (current.name ? current.name + " <" + current.email + ">" : current.email) +
     " dari " + ((APPS[current.app] || {}).email || "") + ".";
+  $("#confirm-subject").textContent = "Subjek: " + nextSubject;
   $("#confirm-body").textContent = ta.value;
   dlg.returnValue = "";
   dlg.addEventListener("close", () => {

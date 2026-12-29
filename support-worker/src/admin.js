@@ -3,7 +3,7 @@
 // email di ADMIN_EMAILS, sehingga salah konfigurasi Access tidak membuka data tiket.
 import { jwtVerify, createRemoteJWKSet } from "jose";
 import { APPS } from "./apps.js";
-import { sendReply } from "./mail.js";
+import { sendReply, buildThread, nextSubject } from "./mail.js";
 import { PAGE_HTML, PAGE_CSS, PAGE_JS } from "./admin-page.js";
 
 const STATUSES = ["baru", "dibalas", "selesai", "spam"];
@@ -97,13 +97,14 @@ async function listTickets(env, q) {
 
 async function getTicket(env, id) {
   const t = await env.DB.prepare(
-    "SELECT id, created_at, updated_at, app, name, email, subject, message, app_version, device, lang, status, source, notified, notify_error FROM tickets WHERE id = ?1",
+    "SELECT id, created_at, updated_at, app, name, email, subject, message, app_version, device, lang, status, source, source_message_id, notified, notify_error FROM tickets WHERE id = ?1",
   ).bind(id).first();
   if (!t) return json({ error: "not_found" }, 404);
   const m = await env.DB.prepare(
-    "SELECT id, created_at, direction, status, from_addr, to_addr, subject, body, attachments, author, error, sent_at FROM ticket_messages WHERE ticket_id = ?1 ORDER BY id",
+    "SELECT id, created_at, direction, status, from_addr, to_addr, subject, body, attachments, author, error, sent_at, message_id FROM ticket_messages WHERE ticket_id = ?1 ORDER BY status = 'draft' OR status = 'failed' OR status = 'sending', coalesce(sent_at, created_at), id",
   ).bind(id).all();
-  return json({ ticket: t, messages: m.results });
+  const thread = buildThread(t, m.results);
+  return json({ ticket: t, messages: m.results, next_subject: nextSubject(t, thread) });
 }
 
 async function setStatus(env, id, b) {
@@ -147,17 +148,19 @@ async function sendDraft(env, messageId, admin, deps) {
     .bind(id).first();
   if (!lock) return json({ error: "not_draft" }, 409);
   const ticket = await env.DB.prepare("SELECT id, app, name, email, subject, lang FROM tickets WHERE id = ?1").bind(lock.ticket_id).first();
-  const lastIn = await env.DB.prepare(
-    "SELECT message_id FROM ticket_messages WHERE ticket_id = ?1 AND direction = 'in' AND message_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+  const full = await env.DB.prepare(
+    "SELECT id, app, name, email, subject, message, lang, created_at, source_message_id FROM tickets WHERE id = ?1",
   ).bind(ticket.id).first();
-  const firstMid = lastIn || (await env.DB.prepare("SELECT source_message_id AS message_id FROM tickets WHERE id = ?1 AND source_message_id IS NOT NULL").bind(ticket.id).first());
+  const msgs = await env.DB.prepare(
+    "SELECT direction, status, subject, body, from_addr, created_at, sent_at, message_id FROM ticket_messages WHERE ticket_id = ?1 AND status IN ('received', 'sent') ORDER BY coalesce(sent_at, created_at), id",
+  ).bind(ticket.id).all();
   try {
-    const s = await sendReply(env, ticket, { body: lock.body }, firstMid, deps.fetch);
+    const s = await sendReply(env, ticket, { body: lock.body }, buildThread(full, msgs.results), deps.fetch);
     const ts = now();
     await env.DB.batch([
       env.DB.prepare(
-        "UPDATE ticket_messages SET status = 'sent', sent_at = ?2, created_at = ?2, from_addr = ?3, to_addr = ?4, subject = ?5, message_id = ?6, in_reply_to = ?7, author = ?8, error = NULL WHERE id = ?1",
-      ).bind(id, ts, s.from, s.to, s.subject, s.messageId, s.inReplyTo, admin),
+        "UPDATE ticket_messages SET status = 'sent', sent_at = ?2, created_at = ?2, from_addr = ?3, to_addr = ?4, subject = ?5, message_id = ?6, in_reply_to = ?7, author = ?8, provider_id = ?9, error = NULL WHERE id = ?1",
+      ).bind(id, ts, s.from, s.to, s.subject, s.messageId, s.inReplyTo, admin, s.providerId),
       env.DB.prepare("UPDATE tickets SET status = CASE WHEN status = 'baru' THEN 'dibalas' ELSE status END, updated_at = ?2 WHERE id = ?1").bind(ticket.id, ts),
     ]);
     return json({ ok: true });
