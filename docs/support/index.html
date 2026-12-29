@@ -75,7 +75,30 @@
   .pick:has(#app-other:checked) #panel-other { display: block; }
   .pick:has(input:checked) .hint { display: none; }
   @supports not selector(:has(*)) { .panel { display: block; } .hint { display: none; } }
-  .panel .contact { margin-bottom: 1rem; }
+  .visually-hidden { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap; }
+  .note { color: var(--muted); margin: 0 0 .75rem; }
+  .fields { display: none; margin-top: 1.25rem; }
+  .pick:has(input[name="app"]:checked) .fields { display: block; }
+  @supports not selector(:has(*)) { .fields { display: block; } }
+  .field { display: flex; flex-direction: column; gap: .3rem; margin-bottom: 1.25rem; }
+  .field label { font-weight: 600; }
+  .row { display: grid; gap: 0 1rem; }
+  @media (min-width: 46rem) { .row { grid-template-columns: 1fr 1fr; } }
+  input[type="text"], input[type="email"], textarea { font: inherit; font-size: max(1rem, 1em); color: var(--text);
+    background: #000; border: 1px solid #5c5c5c; border-radius: .75rem; padding: .75rem .9rem; min-height: 48px; width: 100%; }
+  textarea { resize: vertical; min-height: 9rem; }
+  input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [aria-invalid="true"] { border-color: #ff6b6b; }
+  .help { color: var(--muted); font-size: .9rem; }
+  .err { color: #ff8a8a; font-size: .9rem; }
+  .err:empty { display: none; }
+  .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+  .btn[disabled] { opacity: .6; cursor: progress; }
+  button.btn { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+  .status { margin: 1rem 0 0; font-weight: 600; }
+  .status:empty { display: none; }
+  .status.ok { color: #7ee2a8; }
+  .status.bad { color: #ff8a8a; }
   .btns { display: flex; flex-wrap: wrap; gap: .75rem; }
   ul.check { margin: 0; padding-left: 1.2rem; color: var(--muted); }
   ul.check li { margin-bottom: .35rem; }
@@ -113,12 +136,14 @@
   <div class="wrap hero">
     <span class="eyebrow"><span lang="id">Dukungan</span><span lang="en">Support</span></span>
     <h1><span lang="id">Butuh bantuan?</span><span lang="en">Need help?</span></h1>
-    <p class="lede" lang="id">Tim FATE Studio siap membantu pertanyaan, kendala, dan masukan untuk semua aplikasi kami. Pilih aplikasinya, lalu hubungi tim dukungan yang menanganinya.</p>
-    <p class="lede" lang="en">The FATE Studio team is here to help with questions, problems, and feedback for all of our apps. Choose the app, then contact the team that looks after it.</p>
+    <p class="lede" lang="id">Tim FATE Studio siap membantu pertanyaan, kendala, dan masukan untuk semua aplikasi kami. Pilih aplikasinya, lalu isi form di bawah.</p>
+    <p class="lede" lang="en">The FATE Studio team is here to help with questions, problems, and feedback for all of our apps. Choose the app, then fill in the form below.</p>
   </div>
 
   <section>
     <div class="wrap pick">
+      <form id="ticket" action="https://support.fatestudio.id/api/tickets" method="POST" aria-labelledby="ticket-title" novalidate>
+      <h2 id="ticket-title" class="visually-hidden"><span lang="id">Form dukungan</span><span lang="en">Support form</span></h2>
       <fieldset class="picker">
         <legend><span lang="id">Butuh bantuan untuk aplikasi apa?</span><span lang="en">Which app do you need help with?</span></legend>
         <div class="options">
@@ -137,19 +162,12 @@
           </label>
         </div>
       </fieldset>
-      <p class="hint" lang="id">Pilih aplikasi untuk melihat cara menghubungi tim dukungannya.</p>
-      <p class="hint" lang="en">Choose an app to see how to reach its support team.</p>
+      <p class="hint" lang="id">Pilih aplikasi untuk mengisi form dukungan.</p>
+      <p class="hint" lang="en">Choose an app to open the support form.</p>
 
       <div class="panel" id="panel-zenoir">
-        <div class="card contact">
-          <div>
-            <h2 style="margin:0"><span lang="id">Dukungan Zenoir Guard</span><span lang="en">Zenoir Guard support</span></h2>
-            <a class="addr" href="mailto:support-zenoir@fatestudio.id">support-zenoir@fatestudio.id</a>
-            <p lang="id" style="margin-top:.5rem">Kirim laporan atau pertanyaan tentang Zenoir Guard ke alamat ini. Kami membalas dalam bahasa Indonesia atau Inggris, biasanya dalam 2 hari kerja.</p>
-            <p lang="en" style="margin-top:.5rem">Send reports or questions about Zenoir Guard to this address. We reply in Indonesian or English, usually within 2 business days.</p>
-          </div>
-          <div class="btns"><a class="btn" lang="id" href="mailto:support-zenoir@fatestudio.id?subject=%5BZenoir%20Guard%5D%20Butuh%20bantuan&amp;body=Aplikasi%3A%20Zenoir%20Guard%0AVersi%20aplikasi%3A%20%0APerangkat%20dan%20sistem%20operasi%3A%20%0A%0AApa%20yang%20terjadi%3A%0A%0ALangkah%20untuk%20memunculkannya%3A%0A%0A">Tulis email ke tim dukungan</a><a class="btn" lang="en" href="mailto:support-zenoir@fatestudio.id?subject=%5BZenoir%20Guard%5D%20Support%20request&amp;body=App%3A%20Zenoir%20Guard%0AApp%20version%3A%20%0ADevice%20and%20operating%20system%3A%20%0A%0AWhat%20happened%3A%0A%0ASteps%20to%20reproduce%3A%0A%0A">Email the support team</a></div>
-        </div>
+        <p class="note" lang="id">Laporan Anda akan diterima tim Zenoir Guard. Bisa juga lewat email <a href="mailto:support-zenoir@fatestudio.id">support-zenoir@fatestudio.id</a>.</p>
+        <p class="note" lang="en">Your report goes to the Zenoir Guard team. You can also email <a href="mailto:support-zenoir@fatestudio.id">support-zenoir@fatestudio.id</a>.</p>
         <div class="links" lang="id">
           <a href="https://zenoir.fatestudio.id/">Situs Zenoir Guard</a>
           <a href="https://zenoir.fatestudio.id/privasi/">Kebijakan privasi</a>
@@ -163,36 +181,52 @@
           <a href="https://zenoir.fatestudio.id/delete-account/">Delete account</a>
         </div>
       </div>
-
       <div class="panel" id="panel-other">
-        <div class="card contact">
-          <div>
-            <h2 style="margin:0"><span lang="id">Dukungan FATE Studio</span><span lang="en">FATE Studio support</span></h2>
-            <a class="addr" href="mailto:support@fatestudio.id">support@fatestudio.id</a>
-            <p lang="id" style="margin-top:.5rem">Untuk aplikasi kami yang lain, termasuk aplikasi Windows dari Microsoft Store, atau pertanyaan umum. Sebutkan nama aplikasinya. Kami membalas dalam bahasa Indonesia atau Inggris, biasanya dalam 2 hari kerja.</p>
-            <p lang="en" style="margin-top:.5rem">For our other apps, including Windows apps from the Microsoft Store, or general questions. Please mention the app name. We reply in Indonesian or English, usually within 2 business days.</p>
-          </div>
-          <div class="btns"><a class="btn" lang="id" href="mailto:support@fatestudio.id?subject=%5BFATE%20Studio%5D%20Butuh%20bantuan&amp;body=Nama%20aplikasi%3A%20%0AVersi%20aplikasi%3A%20%0APerangkat%20dan%20sistem%20operasi%3A%20%0A%0AApa%20yang%20terjadi%3A%0A%0ALangkah%20untuk%20memunculkannya%3A%0A%0A">Tulis email ke tim dukungan</a><a class="btn" lang="en" href="mailto:support@fatestudio.id?subject=%5BFATE%20Studio%5D%20Support%20request&amp;body=App%20name%3A%20%0AApp%20version%3A%20%0ADevice%20and%20operating%20system%3A%20%0A%0AWhat%20happened%3A%0A%0ASteps%20to%20reproduce%3A%0A%0A">Email the support team</a></div>
-        </div>
+        <p class="note" lang="id">Untuk aplikasi kami yang lain, termasuk aplikasi Windows dari Microsoft Store, atau pertanyaan umum. Sebutkan nama aplikasinya di subjek. Bisa juga lewat email <a href="mailto:support@fatestudio.id">support@fatestudio.id</a>.</p>
+        <p class="note" lang="en">For our other apps, including Windows apps from the Microsoft Store, or general questions. Please put the app name in the subject. You can also email <a href="mailto:support@fatestudio.id">support@fatestudio.id</a>.</p>
       </div>
-    </div>
-  </section>
 
-  <section>
-    <div class="wrap">
-      <h2><span lang="id">Agar kami bisa membantu lebih cepat</span><span lang="en">Help us help you faster</span></h2>
-      <ul class="check" lang="id">
-        <li><strong>Nama aplikasi</strong> dan versinya (lihat di menu Tentang/Pengaturan aplikasi).</li>
-        <li><strong>Perangkat dan sistem operasi</strong>, misalnya Samsung A55 dengan Android 15, atau Windows 11.</li>
-        <li><strong>Apa yang terjadi</strong> dan langkah untuk memunculkannya kembali.</li>
-        <li><strong>Tangkapan layar</strong> bila ada. Jangan kirim kata sandi atau kode OTP.</li>
-      </ul>
-      <ul class="check" lang="en">
-        <li><strong>App name</strong> and version (see the app's About or Settings screen).</li>
-        <li><strong>Device and operating system</strong>, for example a Samsung A55 on Android 15, or Windows 11.</li>
-        <li><strong>What happened</strong> and the steps to reproduce it.</li>
-        <li><strong>Screenshots</strong> if you have them. Never send passwords or one-time codes.</li>
-      </ul>
+      <div class="card fields" id="fields">
+        <div class="field">
+          <label for="f-email"><span lang="id">Email Anda</span><span lang="en">Your email</span> <span aria-hidden="true">*</span></label>
+          <input id="f-email" name="email" type="email" required maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="e-email h-email">
+          <small id="h-email" class="help"><span lang="id">Balasan kami dikirim ke alamat ini.</span><span lang="en">We reply to this address.</span></small>
+          <small id="e-email" class="err" aria-live="polite"></small>
+        </div>
+        <div class="field">
+          <label for="f-name"><span lang="id">Nama (opsional)</span><span lang="en">Name (optional)</span></label>
+          <input id="f-name" name="name" type="text" maxlength="100" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="f-subject"><span lang="id">Subjek</span><span lang="en">Subject</span> <span aria-hidden="true">*</span></label>
+          <input id="f-subject" name="subject" type="text" required minlength="3" maxlength="150" aria-describedby="e-subject">
+          <small id="e-subject" class="err" aria-live="polite"></small>
+        </div>
+        <div class="field">
+          <label for="f-message"><span lang="id">Apa yang terjadi?</span><span lang="en">What happened?</span> <span aria-hidden="true">*</span></label>
+          <textarea id="f-message" name="message" required minlength="10" maxlength="5000" rows="6" aria-describedby="h-message e-message"></textarea>
+          <small id="h-message" class="help"><span lang="id">Ceritakan langkah untuk memunculkan masalahnya. Jangan kirim kata sandi atau kode OTP.</span><span lang="en">Describe the steps to reproduce it. Never send passwords or one-time codes.</span></small>
+          <small id="e-message" class="err" aria-live="polite"></small>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="f-version"><span lang="id">Versi aplikasi (opsional)</span><span lang="en">App version (optional)</span></label>
+            <input id="f-version" name="app_version" type="text" maxlength="50" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="f-device"><span lang="id">Perangkat dan sistem operasi (opsional)</span><span lang="en">Device and operating system (optional)</span></label>
+            <input id="f-device" name="device" type="text" maxlength="120" autocomplete="off">
+          </div>
+        </div>
+        <div class="hp" aria-hidden="true">
+          <label for="f-website">Website</label>
+          <input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <input type="hidden" name="lang" id="f-lang" value="id">
+        <button class="btn" type="submit" id="f-submit"><span lang="id">Kirim laporan</span><span lang="en">Send report</span></button>
+        <p class="status" id="f-status" role="status"></p>
+      </div>
+      </form>
     </div>
   </section>
 
@@ -236,6 +270,54 @@
     btns.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.set); }); });
     var app = (location.search.match(/[?&]app=(zenoir|other)/) || [])[1];
     if (app) { var r = document.getElementById('app-' + app); if (r) r.checked = true; }
+    var form = document.getElementById('ticket'), st = document.getElementById('f-status'), btn = document.getElementById('f-submit');
+    var T = {
+      id: { sending: 'Mengirim…', ok: 'Terima kasih! Laporan Anda sudah kami terima dengan nomor tiket ', ok2: '. Balasan akan dikirim ke email Anda.',
+            invalid: 'Periksa kembali isian yang ditandai.', rate_limited: 'Terlalu banyak kiriman. Coba lagi dalam satu jam, atau kirim email langsung.',
+            captcha: 'Verifikasi anti-spam gagal. Muat ulang halaman lalu coba lagi.', net: 'Gagal mengirim. Periksa koneksi, atau kirim email langsung ke alamat di atas.',
+            app: 'Pilih aplikasi dulu.', required: 'Wajib diisi.', email_invalid: 'Alamat email tidak valid.', too_short: 'Terlalu pendek.', too_long: 'Terlalu panjang.' },
+      en: { sending: 'Sending…', ok: 'Thank you! We received your report. Ticket number ', ok2: '. We will reply to your email.',
+            invalid: 'Please check the highlighted fields.', rate_limited: 'Too many submissions. Try again in an hour, or email us directly.',
+            captcha: 'Anti-spam check failed. Reload the page and try again.', net: 'Could not send. Check your connection, or email the address above.',
+            app: 'Choose an app first.', required: 'Required.', email_invalid: 'Invalid email address.', too_short: 'Too short.', too_long: 'Too long.' }
+    };
+    function t(k) { return T[root.dataset.lang === 'en' ? 'en' : 'id'][k]; }
+    function setErr(name, code) {
+      var f = form.elements[name], e = document.getElementById('e-' + name);
+      if (!f || !e) return;
+      if (code) { f.setAttribute('aria-invalid', 'true'); e.textContent = code === 'invalid' && name === 'email' ? t('email_invalid') : (t(code) || t('required')); }
+      else { f.removeAttribute('aria-invalid'); e.textContent = ''; }
+    }
+    ['email', 'subject', 'message'].forEach(function (n) { form.elements[n].addEventListener('input', function () { setErr(n, null); }); });
+    var sent = (location.search.match(/[?&]sent=(FS-[0-9A-Z-]+)/) || [])[1], err = (location.search.match(/[?&]error=([a-z_]+)/) || [])[1];
+    if (sent) { st.className = 'status ok'; st.textContent = t('ok') + sent + t('ok2'); }
+    else if (err) { st.className = 'status bad'; st.textContent = t(err) || t('net'); }
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      document.getElementById('f-lang').value = root.dataset.lang === 'en' ? 'en' : 'id';
+      var bad = null;
+      ['email', 'subject', 'message'].forEach(function (n) {
+        var f = form.elements[n], code = f.validity.valueMissing ? 'required' : f.validity.typeMismatch ? 'invalid' : f.validity.tooShort ? 'too_short' : null;
+        setErr(n, code); if (code && !bad) bad = f;
+      });
+      if (!form.querySelector('input[name="app"]:checked')) { st.className = 'status bad'; st.textContent = t('app'); return; }
+      if (bad) { st.className = 'status bad'; st.textContent = t('invalid'); bad.focus(); return; }
+      var data = Object.fromEntries(new FormData(form).entries());
+      btn.disabled = true; st.className = 'status'; st.textContent = t('sending');
+      fetch(form.action, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+        .then(function (r) { return r.json().then(function (b) { return { s: r.status, b: b }; }); })
+        .then(function (r) {
+          if (r.b.ok) {
+            st.className = 'status ok'; st.textContent = t('ok') + r.b.id + t('ok2');
+            ['subject', 'message', 'app_version', 'device'].forEach(function (n) { form.elements[n].value = ''; });
+          } else {
+            st.className = 'status bad'; st.textContent = t(r.b.error) || t('net');
+            if (r.b.fields) { var first = null; Object.keys(r.b.fields).forEach(function (n) { setErr(n, r.b.fields[n]); if (!first && form.elements[n] && n !== 'app') first = form.elements[n]; }); if (first) first.focus(); }
+          }
+        })
+        .catch(function () { st.className = 'status bad'; st.textContent = t('net'); })
+        .finally(function () { btn.disabled = false; });
+    });
   })();
 </script>
 </body>
