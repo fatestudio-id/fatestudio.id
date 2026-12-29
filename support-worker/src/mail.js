@@ -1,5 +1,6 @@
-// Email masuk (Email Routing -> Worker) dan balasan keluar (Mailtrap).
+// Email masuk (Email Routing -> Worker) dan balasan keluar (Amazon SES, cadangan Mailtrap).
 import PostalMime from "postal-mime";
+import { AwsClient } from "aws4fetch";
 import { APPS } from "./apps.js";
 import { ticketId } from "./validate.js";
 
@@ -114,10 +115,16 @@ export async function storeInbound(message, env) {
 async function ticketByHeaders(env, mail) {
   const ids = [...new Set(`${mail.inReplyTo || ""} ${mail.references || ""}`.match(/<[^<>\s]+>/g) || [])].slice(-20);
   if (!ids.length) return null;
+  // SES bisa mengganti Message-ID dengan <MessageId@region.amazonses.com>; cocokkan juga ke provider_id "ses:<MessageId>"
+  const prov = ids.map((x) => /^<([^<>@\s]+)@[a-z0-9-]+\.amazonses\.com>$/i.exec(x)).filter(Boolean).map((m) => "ses:" + m[1]);
+  const all = [...ids, ...prov];
   const ph = ids.map((_, i) => `?${i + 1}`).join(", ");
+  const pp = all.map((_, i) => `?${i + 1}`).slice(ids.length).join(", ");
   const r = await env.DB.prepare(
-    `SELECT ticket_id AS id FROM ticket_messages WHERE message_id IN (${ph}) UNION ALL SELECT id FROM tickets WHERE source_message_id IN (${ph}) LIMIT 1`,
-  ).bind(...ids).first();
+    `SELECT ticket_id AS id FROM ticket_messages WHERE message_id IN (${ph})` +
+      (pp ? ` OR provider_id IN (${pp})` : "") +
+      ` UNION ALL SELECT id FROM tickets WHERE source_message_id IN (${ph}) LIMIT 1`,
+  ).bind(...all).first();
   return r?.id || null;
 }
 
@@ -176,13 +183,61 @@ export function buildThread(ticket, messages) {
   }))];
 }
 
+const SES_TIMEOUT_MS = 8000;
+const MAILTRAP_TIMEOUT_MS = 10000;
+const sesReady = (env) => Boolean(env.SES_ACCESS_KEY_ID && env.SES_SECRET_ACCESS_KEY && env.SES_REGION);
+
+/** Amazon SES API v2 (SigV4), konten Simple + header utas. Melempar galat bila gagal. */
+async function sendViaSes(env, msg, fetchFn) {
+  const aws = new AwsClient({ accessKeyId: env.SES_ACCESS_KEY_ID, secretAccessKey: env.SES_SECRET_ACCESS_KEY, region: env.SES_REGION, service: "ses" });
+  const part = (Data) => ({ Data, Charset: "UTF-8" });
+  const body = JSON.stringify({
+    FromEmailAddress: `${msg.fromName} <${msg.from}>`,
+    Destination: { ToAddresses: [msg.to] },
+    ReplyToAddresses: [msg.from],
+    Content: { Simple: {
+      Subject: part(msg.subject), Body: { Text: part(msg.text) },
+      Headers: Object.entries(msg.headers).map(([Name, Value]) => ({ Name, Value })),
+    } },
+    EmailTags: [{ Name: "kind", Value: "support-reply" }],
+    ...(env.SES_CONFIG_SET ? { ConfigurationSetName: env.SES_CONFIG_SET } : {}),
+  });
+  const url = `https://email.${env.SES_REGION}.amazonaws.com/v2/email/outbound-emails`;
+  const signed = await aws.sign(url, { method: "POST", headers: { "content-type": "application/json" }, body });
+  const r = await fetchFn(url, { method: "POST", headers: Object.fromEntries(signed.headers), body, signal: AbortSignal.timeout(SES_TIMEOUT_MS) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.MessageId) throw new Error(`SES ${r.status}: ${d.message || d.Message || "gagal"}`);
+  return "ses:" + d.MessageId;
+}
+
+/** Mailtrap Email API (cadangan). Melempar galat bila gagal. */
+async function sendViaMailtrap(env, msg, fetchFn) {
+  const r = await fetchFn("https://send.api.mailtrap.io/api/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.MAILTRAP_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: { email: msg.from, name: msg.fromName },
+      to: [msg.toName ? { email: msg.to, name: msg.toName } : { email: msg.to }],
+      reply_to: { email: msg.from },
+      subject: msg.subject, text: msg.text, category: "support-reply", headers: msg.headers,
+    }),
+    signal: AbortSignal.timeout(MAILTRAP_TIMEOUT_MS),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.success === false) throw new Error(`Mailtrap ${r.status}: ${(d.errors || []).join("; ") || "gagal"}`);
+  return d.message_ids?.[0] ? "mailtrap:" + d.message_ids[0] : null;
+}
+
+const errText = (e) => (e?.name === "TimeoutError" ? "batas waktu habis" : String(e?.message || e)).slice(0, 240);
+
 /**
- * Kirim draf lewat Mailtrap dari alamat dukungan aplikasi tiket. Reply-To = alamat yang sama,
- * jadi balasan pengguna masuk lagi lewat Email Routing dan tercatat di utas (nomor tiket di subjek
- * dan Message-ID kita di In-Reply-To/References).
+ * Kirim draf dari alamat dukungan aplikasi tiket: Amazon SES dulu, Mailtrap bila SES gagal (atau
+ * kunci SES belum dipasang). Reply-To = alamat yang sama, jadi balasan pengguna masuk lagi lewat
+ * Email Routing dan tercatat di utas (nomor tiket di subjek dan Message-ID di In-Reply-To/References).
  */
 export async function sendReply(env, ticket, draft, thread, fetchFn = fetch) {
-  if (!env.MAILTRAP_API_KEY) throw new Error("MAILTRAP_API_KEY belum diatur");
+  const useSes = sesReady(env);
+  if (!useSes && !env.MAILTRAP_API_KEY) throw new Error("Belum ada layanan pengiriman: kunci SES dan MAILTRAP_API_KEY kosong");
   const app = APPS[ticket.app] || APPS.other;
   const en = ticket.lang === "en";
   const footer = en
@@ -191,26 +246,28 @@ export async function sendReply(env, ticket, draft, thread, fetchFn = fetch) {
   const last = thread[thread.length - 1];
   const messageId = `<${ticket.id.toLowerCase()}.${crypto.randomUUID()}@fatestudio.id>`;
   const refs = [...new Set(thread.map((m) => angle(m.message_id)).filter((x) => x && /^<[^<>\s]+@[^<>\s]+>$/.test(x)))].slice(-20);
+  // batas SES: nilai header maksimal 995 karakter; buang referensi tertua bila perlu
+  while (refs.join(" ").length > 900) refs.shift();
   const headers = { "Message-ID": messageId, "X-FATE-Ticket": ticket.id };
   const inReplyTo = last ? angle(last.message_id) : null;
-  if (inReplyTo && refs.includes(inReplyTo)) headers["In-Reply-To"] = inReplyTo;
+  if (inReplyTo && inReplyTo.length < 900 && refs.includes(inReplyTo)) headers["In-Reply-To"] = inReplyTo;
   if (refs.length) headers["References"] = refs.join(" ");
   const subject = nextSubject(ticket, thread);
-  const payload = {
-    from: { email: app.email, name: ticket.app === "zenoir" ? "Zenoir Guard Support" : "FATE Studio Support" },
-    to: [ticket.name ? { email: ticket.email, name: ticket.name } : { email: ticket.email }],
-    reply_to: { email: app.email },
-    subject,
+  const msg = {
+    from: app.email, fromName: ticket.app === "zenoir" ? "Zenoir Guard Support" : "FATE Studio Support",
+    to: ticket.email, toName: ticket.name || null, subject, headers,
     text: draft.body.trim() + footer + quoteBlock(last, ticket.lang),
-    category: "support-reply",
-    headers,
   };
-  const r = await fetchFn("https://send.api.mailtrap.io/api/send", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.MAILTRAP_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || d.success === false) throw new Error(`Mailtrap ${r.status}: ${(d.errors || []).join("; ") || "gagal"}`);
-  return { messageId, providerId: d.message_ids?.[0] || null, from: app.email, to: ticket.email, subject, inReplyTo: headers["In-Reply-To"] || null };
+  const errors = [];
+  let providerId = null, provider = null;
+  if (useSes) {
+    try { providerId = await sendViaSes(env, msg, fetchFn); provider = "ses"; }
+    catch (e) { errors.push(errText(e)); console.error("balasan SES gagal", ticket.id, errors[0]); }
+  }
+  if (!provider && env.MAILTRAP_API_KEY) {
+    try { providerId = await sendViaMailtrap(env, msg, fetchFn); provider = "mailtrap"; }
+    catch (e) { errors.push(errText(e)); }
+  }
+  if (!provider) throw new Error(errors.join("; lalu ") || "gagal");
+  return { messageId, providerId, provider, from: app.email, to: ticket.email, subject, inReplyTo: headers["In-Reply-To"] || null };
 }

@@ -162,7 +162,7 @@ test("draft, edit and send through Mailtrap once", async () => {
   const row = env.DB.sqlite.prepare("SELECT * FROM ticket_messages WHERE id = ?").get(mid);
   assert.equal(row.status, "sent");
   assert.equal(row.message_id, p.headers["Message-ID"]);
-  assert.equal(row.provider_id, "mt-1");
+  assert.equal(row.provider_id, "mailtrap:mt-1");
   assert.equal(row.author, "admin@fatestudio.id");
   assert.equal(env.DB.sqlite.prepare("SELECT status FROM tickets").get().status, "dibalas");
   // kirim dua kali / ubah setelah terkirim ditolak
@@ -220,4 +220,60 @@ test("conversation: Re: stacks and replies thread by subject or by our Message-I
   assert.equal(env.DB.sqlite.prepare("SELECT count(*) n FROM ticket_messages WHERE direction = 'in'").get().n, 2);
   // subjek tanpa nomor: balasan berikutnya kembali ke subjek pertama
   assert.equal((await reply("Jawaban tiga.")).subject, `Re: ${first}`);
+});
+
+test("SES is the primary sender; Mailtrap only when SES fails", async () => {
+  const env = { ...adminEnv(), SES_ACCESS_KEY_ID: "AKIDEXAMPLE", SES_SECRET_ACCESS_KEY: "secret", SES_REGION: "ap-southeast-2", SES_CONFIG_SET: "fatestudio-support" };
+  const id = await seed(env);
+  const calls = [];
+  let sesUp = true;
+  const d = { ...deps, fetch: async (url, init) => {
+    calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+    if (String(url).includes("amazonaws.com")) return sesUp ? Response.json({ MessageId: "0108abc-1" }) : Response.json({ message: "Throttling" }, { status: 429 });
+    return Response.json({ success: true, message_ids: ["mt-9"] });
+  } };
+  const send = async (text) => {
+    const mid = (await (await call(env, `/admin/api/tickets/${id}/drafts`, { method: "POST", body: { body: text } })).json()).id;
+    const r = await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d });
+    return { r, row: env.DB.sqlite.prepare("SELECT * FROM ticket_messages WHERE id = ?").get(mid) };
+  };
+
+  const a = await send("Lewat SES.");
+  assert.equal(a.r.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://email.ap-southeast-2.amazonaws.com/v2/email/outbound-emails");
+  assert.match(calls[0].init.headers.authorization, /^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/\d{8}\/ap-southeast-2\/ses\/aws4_request/);
+  const b = calls[0].body;
+  assert.equal(b.FromEmailAddress, "Zenoir Guard Support <support-zenoir@fatestudio.id>");
+  assert.deepEqual(b.Destination, { ToAddresses: ["budi@example.com"] });
+  assert.deepEqual(b.ReplyToAddresses, ["support-zenoir@fatestudio.id"]);
+  assert.equal(b.ConfigurationSetName, "fatestudio-support");
+  assert.equal(b.Content.Simple.Subject.Data, `Jawaban pertanyaan dengan nomor tiket ${id}`);
+  const h = Object.fromEntries(b.Content.Simple.Headers.map((x) => [x.Name, x.Value]));
+  assert.equal(h["In-Reply-To"], "<m1@example.com>");
+  assert.equal(h["X-FATE-Ticket"], id);
+  assert.equal(a.row.provider_id, "ses:0108abc-1");
+  assert.equal(a.row.message_id, h["Message-ID"]);
+
+  // pengguna membalas; SES mengganti Message-ID jadi <MessageId@region.amazonses.com>: tetap masuk tiket ini
+  const raw = rawMail({ subject: "Tanpa nomor", body: "Balasan.", mid: "<u9@example.com>" })
+    .replace("MIME-Version", "In-Reply-To: <0108abc-1@ap-southeast-2.amazonses.com>\r\nMIME-Version");
+  await worker.email(message(raw), env);
+  assert.equal(env.DB.sqlite.prepare("SELECT count(*) n FROM tickets").get().n, 1);
+
+  // SES gagal -> Mailtrap
+  sesUp = false;
+  const orig = console.error; console.error = () => {};
+  let c;
+  try { c = await send("Lewat cadangan."); } finally { console.error = orig; }
+  assert.equal(c.r.status, 200);
+  assert.deepEqual(calls.slice(1).map((x) => new URL(x.url).host), ["email.ap-southeast-2.amazonaws.com", "send.api.mailtrap.io"]);
+  assert.equal(c.row.provider_id, "mailtrap:mt-9");
+
+  // keduanya gagal -> draf gagal dengan dua penyebab
+  const bad = { ...deps, fetch: async (url) => String(url).includes("amazonaws") ? Response.json({ message: "Email address is not verified." }, { status: 400 }) : Response.json({ success: false, errors: ["quota"] }, { status: 400 }) };
+  const mid = (await (await call(env, `/admin/api/tickets/${id}/drafts`, { method: "POST", body: { body: "Gagal semua." } })).json()).id;
+  console.error = () => {};
+  try { assert.equal((await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d: bad })).status, 502); } finally { console.error = orig; }
+  assert.match(env.DB.sqlite.prepare("SELECT error FROM ticket_messages WHERE id = ?").get(mid).error, /^SES 400: Email address is not verified\.; lalu Mailtrap 400: quota$/);
 });
