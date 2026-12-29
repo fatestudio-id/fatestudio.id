@@ -8,9 +8,7 @@
 //   node scripts/agent.mjs draft FS-YYMMDD-XXXXX <berkas-teks>
 //   node scripts/agent.mjs status FS-YYMMDD-XXXXX <baru|dibalas|selesai|spam>
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 const DB = "fatestudio-support";
 const STATUSES = ["baru", "dibalas", "selesai", "spam"];
@@ -18,17 +16,11 @@ const ID_RE = /^FS-\d{6}-[2-9A-HJKMNP-Z]{5}$/;
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 function sql(statement) {
-  const dir = mkdtempSync(join(tmpdir(), "fs-agent-"));
-  try {
-    const f = join(dir, "q.sql");
-    writeFileSync(f, statement);
-    const out = execFileSync("npx", ["wrangler", "d1", "execute", DB, process.env.AGENT_LOCAL ? "--local" : "--remote", "--json", "--file", f], {
-      cwd: new URL("..", import.meta.url).pathname, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
-    });
-    return JSON.parse(out).flatMap((r) => r.results || []);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // --command (bukan --file): untuk remote, --file mencetak progres upload ke stdout. Argumen langsung, tanpa shell.
+  const out = execFileSync("npx", ["wrangler", "d1", "execute", DB, process.env.AGENT_LOCAL ? "--local" : "--remote", "--json", "--command", statement], {
+    cwd: new URL("..", import.meta.url).pathname, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 16 << 20,
+  });
+  return JSON.parse(out).flatMap((r) => r.results || []);
 }
 
 const [cmd, a, b] = process.argv.slice(2);
