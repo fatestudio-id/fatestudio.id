@@ -201,6 +201,7 @@ async function sendViaSes(env, msg, fetchFn) {
     } },
     EmailTags: [{ Name: "kind", Value: "support-reply" }],
     ...(env.SES_CONFIG_SET ? { ConfigurationSetName: env.SES_CONFIG_SET } : {}),
+    ...(env.SES_TENANT ? { TenantName: env.SES_TENANT } : {}),
   });
   const url = `https://email.${env.SES_REGION}.amazonaws.com/v2/email/outbound-emails`;
   const signed = await aws.sign(url, { method: "POST", headers: { "content-type": "application/json" }, body });

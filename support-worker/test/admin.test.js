@@ -223,7 +223,7 @@ test("conversation: Re: stacks and replies thread by subject or by our Message-I
 });
 
 test("SES is the primary sender; Mailtrap only when SES fails", async () => {
-  const env = { ...adminEnv(), SES_ACCESS_KEY_ID: "AKIDEXAMPLE", SES_SECRET_ACCESS_KEY: "secret", SES_REGION: "ap-southeast-2", SES_CONFIG_SET: "fatestudio-support" };
+  const env = { ...adminEnv(), SES_ACCESS_KEY_ID: "AKIDEXAMPLE", SES_SECRET_ACCESS_KEY: "secret", SES_REGION: "ap-southeast-2", SES_CONFIG_SET: "fatestudio-support", SES_TENANT: "support" };
   const id = await seed(env);
   const calls = [];
   let sesUp = true;
@@ -248,6 +248,7 @@ test("SES is the primary sender; Mailtrap only when SES fails", async () => {
   assert.deepEqual(b.Destination, { ToAddresses: ["budi@example.com"] });
   assert.deepEqual(b.ReplyToAddresses, ["support-zenoir@fatestudio.id"]);
   assert.equal(b.ConfigurationSetName, "fatestudio-support");
+  assert.equal(b.TenantName, "support");
   assert.equal(b.Content.Simple.Subject.Data, `Jawaban pertanyaan dengan nomor tiket ${id}`);
   const h = Object.fromEntries(b.Content.Simple.Headers.map((x) => [x.Name, x.Value]));
   assert.equal(h["In-Reply-To"], "<m1@example.com>");

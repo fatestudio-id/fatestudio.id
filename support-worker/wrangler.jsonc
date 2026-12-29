@@ -1,7 +1,7 @@
 {
   // Worker dukungan FATE Studio. Secret (wrangler secret put): NOTIFY_TO, IP_SALT, TURNSTILE_SECRET (opsional),
   // ADMIN_EMAILS (email yang boleh membuka /admin, pisah koma), SES_ACCESS_KEY_ID + SES_SECRET_ACCESS_KEY
-  // (IAM fatestudio-support-ses, hanya ses:SendEmail dari support@/support-zenoir@; jalur utama balasan),
+  // (kunci IAM SES; policy hanya ses:SendEmail dari support@/support-zenoir@ dengan tenant SES_TENANT; jalur utama balasan),
   // MAILTRAP_API_KEY (cadangan bila SES gagal). Tanpa kunci SES, balasan langsung lewat Mailtrap.
   // NOTIFY_TO harus alamat tujuan yang sudah terverifikasi di Cloudflare Email Routing; email masuk
   // support@/support-zenoir@ juga diteruskan ke sana (atau ke FORWARD_TO bila diisi).
@@ -22,7 +22,8 @@
     "ACCESS_TEAM_DOMAIN": "ancient-sun-21aa.cloudflareaccess.com",
     "ACCESS_AUD": "f206885bf04d9a579fbbd32d172fa70ba44f2db769ea73db943646228eb882f7",
     "SES_REGION": "ap-southeast-2",
-    "SES_CONFIG_SET": "fatestudio-support"
+    "SES_CONFIG_SET": "fatestudio-support",
+    "SES_TENANT": "support"
   },
   "observability": { "enabled": true }
 }
