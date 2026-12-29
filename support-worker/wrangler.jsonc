@@ -1,0 +1,19 @@
+{
+  // Worker dukungan FATE Studio. Secret (wrangler secret put): NOTIFY_TO, IP_SALT, TURNSTILE_SECRET (opsional).
+  // NOTIFY_TO harus alamat tujuan yang sudah terverifikasi di Cloudflare Email Routing.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fatestudio-support",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "support.fatestudio.id", "custom_domain": true }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "fatestudio-support", "database_id": "PENDING", "migrations_dir": "migrations" }
+  ],
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["support-form@fatestudio.id"] }],
+  "vars": {
+    "FROM_EMAIL": "support-form@fatestudio.id",
+    "ALLOWED_ORIGINS": "https://fatestudio.id"
+  },
+  "observability": { "enabled": true }
+}
