@@ -95,6 +95,7 @@
   .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   .btn[disabled] { opacity: .6; cursor: progress; }
   button.btn { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+  .cf-turnstile { margin-bottom: 1.25rem; min-height: 65px; }
   .status { margin: 1rem 0 0; font-weight: 600; }
   .status:empty { display: none; }
   .status.ok { color: #7ee2a8; }
@@ -120,6 +121,7 @@
   footer .wrap { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; justify-content: space-between; }
   footer a { color: var(--muted); }
 </style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body>
 <header>
@@ -223,6 +225,7 @@
           <input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off">
         </div>
         <input type="hidden" name="lang" id="f-lang" value="id">
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAHHSg-SkSj67GPPl" data-theme="dark" data-language="auto"></div>
         <button class="btn" type="submit" id="f-submit"><span lang="id">Kirim laporan</span><span lang="en">Send report</span></button>
         <p class="status" id="f-status" role="status"></p>
       </div>
@@ -316,7 +319,7 @@
           }
         })
         .catch(function () { st.className = 'status bad'; st.textContent = t('net'); })
-        .finally(function () { btn.disabled = false; });
+        .finally(function () { btn.disabled = false; if (window.turnstile) window.turnstile.reset(); });
     });
   })();
 </script>
