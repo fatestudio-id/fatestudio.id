@@ -4,6 +4,7 @@ import { generateKeyPair, exportJWK, SignJWT, createLocalJWKSet } from "jose";
 import { makeD1 } from "./d1.js";
 import worker from "../src/index.js";
 import { handleAdmin } from "../src/admin.js";
+import { SupportLive } from "../src/live.js";
 import { findTicketId, nextSubject, quoteBlock, htmlToText, appForAddress } from "../src/mail.js";
 
 // ---- email masuk
@@ -278,4 +279,50 @@ test("SES is the primary sender; Mailtrap only when SES fails", async () => {
   console.error = () => {};
   try { assert.equal((await call(env, `/admin/api/messages/${mid}/send`, { method: "POST", body: {}, d: bad })).status, 502); } finally { console.error = orig; }
   assert.match(env.DB.sqlite.prepare("SELECT error FROM ticket_messages WHERE id = ?").get(mid).error, /^SES 400: Email address is not verified\.; lalu Mailtrap 400: quota$/);
+});
+
+function fakeLive() {
+  const notes = [], upgrades = [];
+  const stub = { fetch: async (req, init) => {
+    if (typeof req === "string") { notes.push(JSON.parse(init.body)); return Response.json({ sent: 1 }); }
+    upgrades.push(req.url); return new Response("ws-ok");
+  } };
+  return { notes, upgrades, ns: { idFromName: (n) => n, get: () => stub } };
+}
+
+test("live: WebSocket route checks upgrade and origin, inbound mail is broadcast", async () => {
+  const live = fakeLive();
+  const env = { ...adminEnv(), LIVE: live.ns };
+  const ws = async (headers) => handleAdmin(new Request("https://support.fatestudio.id/admin/api/live", { headers: { "cf-access-jwt-assertion": await token(), ...headers } }), env, deps);
+  assert.equal((await ws({})).status, 426);
+  assert.equal((await ws({ upgrade: "websocket", origin: "https://evil.example" })).status, 403);
+  assert.equal(await (await ws({ upgrade: "websocket", origin: "https://support.fatestudio.id" })).text(), "ws-ok");
+  // tanpa token Access tidak sampai ke Durable Object
+  assert.equal((await handleAdmin(new Request("https://support.fatestudio.id/admin/api/live", { headers: { upgrade: "websocket", origin: "https://support.fatestudio.id" } }), env, deps)).status, 403);
+  assert.equal(live.upgrades.length, 1);
+
+  await worker.email(message(rawMail()), env);
+  const id = env.DB.sqlite.prepare("SELECT id FROM tickets").get().id;
+  await worker.email(message(rawMail({ subject: `Re: Tidak bisa login (${id})`, body: "Masih.", mid: "<m2@example.com>" })), env);
+  assert.deepEqual(live.notes.map((n) => [n.type, n.id, n.kind, n.source, n.from]), [["ticket", id, "new", "email", "Budi"], ["ticket", id, "reply", "email", "Budi"]]);
+
+  // Durable Object gagal: email tetap tersimpan dan diteruskan
+  const broken = { idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error("down"); } }) };
+  const env2 = { ...adminEnv(), LIVE: broken };
+  const orig = console.error; console.error = () => {};
+  const m = message(rawMail({ mid: "<m3@example.com>" }));
+  try { await worker.email(m, env2); } finally { console.error = orig; }
+  assert.equal(env2.DB.sqlite.prepare("SELECT count(*) n FROM tickets").get().n, 1);
+  assert.equal(m.forwarded.length, 1);
+});
+
+test("live: Durable Object broadcasts to every open socket", async () => {
+  const sent = [];
+  const sockets = [{ send: (x) => sent.push(["a", x]) }, { send: () => { throw new Error("closed"); } }, { send: (x) => sent.push(["c", x]) }];
+  const ctx = { getWebSockets: () => sockets, setWebSocketAutoResponse() {}, acceptWebSocket() {} };
+  const live = new SupportLive(ctx, {});
+  const r = await live.fetch(new Request("https://live/notify", { method: "POST", body: '{"type":"ticket"}' }));
+  assert.deepEqual(await r.json(), { sent: 2 });
+  assert.deepEqual(sent, [["a", '{"type":"ticket"}'], ["c", '{"type":"ticket"}']]);
+  assert.equal((await live.fetch(new Request("https://live/"))).status, 426);
 });

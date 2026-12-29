@@ -3,6 +3,7 @@ import PostalMime from "postal-mime";
 import { AwsClient } from "aws4fetch";
 import { APPS } from "./apps.js";
 import { ticketId } from "./validate.js";
+import { publish } from "./live.js";
 
 const TICKET_RE = /FS-\d{6}-[2-9A-HJKMNP-Z]{5}/i;
 const MAX_BODY = 20000;
@@ -97,6 +98,7 @@ export async function storeInbound(message, env) {
           "UPDATE tickets SET updated_at = ?2, status = CASE WHEN ?3 = 0 AND status IN ('dibalas', 'selesai') THEN 'baru' ELSE status END WHERE id = ?1",
         ).bind(t.id, ts, auto ? 1 : 0),
       ]);
+      await publish(env, { type: "ticket", id: t.id, kind: "reply", source: "email", from: fromName || fromAddr, subject, auto });
       return t.id;
     }
   }
@@ -108,6 +110,7 @@ export async function storeInbound(message, env) {
       " VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, 'id', 'email', ?8, 1, ?9)",
   ).bind(id, ts, appForAddress(message.to), fromName, fromAddr, subject, (body + note).slice(0, MAX_BODY + 100), messageId,
     isAutoReply(message) ? "spam" : "baru").run();
+  await publish(env, { type: "ticket", id, kind: "new", source: "email", from: fromName || fromAddr, subject, auto: isAutoReply(message) });
   return id;
 }
 

@@ -31,7 +31,7 @@ export const PAGE_HTML = `<!DOCTYPE html>
       <label for="f-app">Aplikasi</label>
       <select id="f-app"><option value="">Semua aplikasi</option></select>
     </div>
-    <p class="me">Masuk sebagai<span id="me"></span></p>
+    <p class="me">Masuk sebagai<span id="me"></span><span class="live-state" data-live="off">Menghubungkan…</span></p>
   </aside>
   <main class="list-main">
     <header class="hdr">
@@ -50,7 +50,7 @@ export const PAGE_HTML = `<!DOCTYPE html>
 </div>
 
 <div id="view-ticket" class="tview" hidden>
-  <div class="topbar">${LOGO}<a id="back" href="#/">&larr; Perlu dibalas</a><span id="me2" class="mut"></span></div>
+  <div class="topbar">${LOGO}<a id="back" href="#/">&larr; Perlu dibalas</a><span class="live-state" data-live="off">Menghubungkan…</span><span id="me2" class="mut"></span></div>
   <header class="t-hd"><h1 id="t-subject"></h1><p id="t-meta" class="mut"></p></header>
   <div id="t-error" class="alert t-alert" role="alert" hidden>
     <p><strong>Tiket tidak bisa dimuat.</strong> <span id="t-error-msg"></span></p>
@@ -266,6 +266,13 @@ dialog::backdrop { background:var(--scrim); }
 .hint { margin:0; }
 .btn.send { min-width:178px; }
 
+.live-state { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--mut); }
+.live-state::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--mut); flex:none; }
+.live-state[data-live="on"]::before { background:var(--ok); }
+.live-state[data-live="off"]::before { background:var(--bad); }
+.me .live-state { display:flex; margin-top:6px; }
+.topbar .live-state { margin-left:auto; white-space:nowrap; }
+.topbar .live-state + #me2 { margin-left:12px; }
 @media (max-width: 760px) {
   .app { display:block; }
   .side { position:static; width:auto; height:auto; border-right:0; border-bottom:1px solid var(--ln); padding:12px 16px; gap:12px; display:grid;
@@ -276,6 +283,8 @@ dialog::backdrop { background:var(--scrim); }
   .me { grid-column:2; grid-row:1; margin:0; padding:0; text-align:right; }
   .me { font-size:0; }
   .me span { font-size:13px; color:var(--mut); }
+  .me .live-state { margin-top:2px; justify-content:flex-end; }
+  .topbar .live-state { font-size:0; gap:0; }
   .status-nav { grid-column:1 / -1; flex-direction:row; flex-wrap:wrap; gap:8px; }
   .status-nav legend { padding:0 0 6px; }
   .status-nav label { border:1px solid var(--ln); border-radius:999px; padding:0 14px; justify-content:flex-start; }
@@ -381,6 +390,63 @@ async function boot() {
   $("#t-status").addEventListener("change", onStatus);
   addEventListener("hashchange", route);
   route();
+  connectLive();
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    if (!ws || ws.readyState > 1) { liveRetry = 0; connectLive(); }
+    refreshView();
+  });
+}
+
+// ---- kabar langsung (WebSocket ke Durable Object). Saat tab disembunyikan atau koneksi putus,
+// halaman memuat ulang data begitu terlihat/tersambung lagi, jadi tidak ada pesan yang terlewat.
+let ws = null, liveRetry = 0, liveTimer = 0, pingTimer = 0, liveEver = false;
+function setLive(state, text) {
+  for (const n of document.querySelectorAll(".live-state")) { n.dataset.live = state; n.textContent = text; n.title = text; }
+}
+function connectLive() {
+  if (ws && ws.readyState <= 1) return;
+  clearTimeout(liveTimer);
+  setLive("off", "Menghubungkan…");
+  try { ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/admin/api/live"); }
+  catch { scheduleLive(); return; }
+  ws.onopen = () => {
+    liveRetry = 0; setLive("on", "Pembaruan langsung aktif");
+    clearInterval(pingTimer); pingTimer = setInterval(() => { if (ws && ws.readyState === 1) ws.send("ping"); }, 30000);
+    if (liveEver) refreshView();
+    liveEver = true;
+  };
+  ws.onmessage = (e) => {
+    if (e.data === "pong") return;
+    let ev; try { ev = JSON.parse(e.data); } catch { return; }
+    if (ev && ev.type === "ticket") onLive(ev);
+  };
+  ws.onclose = () => { clearInterval(pingTimer); setLive("off", "Pembaruan langsung terputus, mencoba lagi…"); scheduleLive(); };
+}
+function scheduleLive() {
+  clearTimeout(liveTimer);
+  if (document.hidden) return;
+  liveTimer = setTimeout(connectLive, Math.min(30000, 1000 * 2 ** liveRetry++));
+}
+const ticketOpen = () => !$("#view-ticket").hidden && current;
+function refreshView() {
+  if (ticketOpen()) liveReloadTicket(); else if (!$("#view-list").hidden) loadList();
+}
+function onLive(ev) {
+  if (!ev.auto) toast((ev.kind === "new" ? "Tiket baru dari " : "Pesan baru dari ") + ev.from + ": " + ev.subject);
+  if (ticketOpen()) { if (current.id === ev.id) liveReloadTicket(); }
+  else if (!$("#view-list").hidden) loadList();
+}
+// muat ulang tiket yang sedang dibuka tanpa menghapus balasan yang sedang diketik
+async function liveReloadTicket() {
+  try {
+    const d = await api("tickets/" + encodeURIComponent(current.id));
+    current = d.ticket; nextSubject = d.next_subject || "";
+    renderTicket(d, { keepComposers: composersDirty() });
+  } catch {}
+}
+function composersDirty() {
+  return [...document.querySelectorAll("#composers textarea")].some((t) => t.value !== t.dataset.orig || document.activeElement === t);
 }
 
 function route() {
@@ -506,7 +572,7 @@ async function loadTicket(id) {
   }
 }
 
-function renderTicket({ ticket: t, messages }) {
+function renderTicket({ ticket: t, messages }, opts = {}) {
   document.title = t.subject + " · Monitor Dukungan";
   $("#t-wrap").hidden = false;
   const sent = messages.filter((m) => m.direction === "in" || m.status === "sent" || m.status === "sending");
@@ -530,6 +596,11 @@ function renderTicket({ ticket: t, messages }) {
   const first = { direction: "in", status: "received", from_addr: t.email, to_addr: t.source === "form" ? null : appEmail(t.app), created_at: t.created_at, body: t.message, subject: t.subject, form: t.source === "form" };
   for (const m of [first, ...sent]) ol.append(el("li", {}, mailCard(m, t)));
 
+  if (opts.keepComposers) {
+    // pengguna sedang mengetik: biarkan kotak balasan, cukup perbarui subjek berikutnya
+    for (const n of document.querySelectorAll("#composers .c-subj")) n.textContent = nextSubject;
+    return;
+  }
   const box = $("#composers"); box.replaceChildren();
   if (drafts.length) for (const m of drafts) box.append(composer(t, m));
   else box.append(composer(t, null));
@@ -598,7 +669,7 @@ function composer(t, m) {
   const failed = m && m.status === "failed";
   const ids = { title: "c-title-" + k, body: "c-body-" + k, hint: "c-hint-" + k, err: "c-err-" + k };
   const ta = el("textarea", { id: ids.body, rows: "10", maxlength: "10000", "aria-describedby": ids.hint + (failed ? " " + ids.err : "") });
-  ta.value = m ? m.body : "";
+  ta.value = m ? m.body : ""; ta.dataset.orig = ta.value;
   const title = !m ? "Tulis balasan" : failed ? "Draf balasan · gagal terkirim" : m.author === "agent" ? "Draf balasan dari agent" : "Draf balasan";
   const meta = !m ? "Belum ada draf" : "Dibuat " + longWhen(m.created_at) + (m.author && m.author !== "agent" ? " oleh " + m.author : "") + " · belum terkirim";
   const sec = el("section", { class: "compose" + (m ? (failed ? " failed" : " draft") : ""), "aria-labelledby": ids.title },
@@ -606,7 +677,7 @@ function composer(t, m) {
     el("dl", { class: "kv" },
       el("dt", { text: "Kepada" }), el("dd", { text: person(t) }),
       el("dt", { text: "Dari" }), el("dd", { text: fromName(t.app) + " <" + appEmail(t.app) + ">" }),
-      el("dt", { text: "Subjek" }), el("dd", { text: nextSubject })),
+      el("dt", { text: "Subjek" }), el("dd", { class: "c-subj", text: nextSubject })),
     el("label", { for: ids.body, text: "Isi balasan" }), ta,
     el("p", { id: ids.hint, class: "mut small hint", text: "Saat dikirim, nomor tiket dan kutipan pesan terakhir ditambahkan otomatis di bawah balasan." }));
   if (failed) sec.append(el("div", { id: ids.err, class: "alert", role: "alert" },

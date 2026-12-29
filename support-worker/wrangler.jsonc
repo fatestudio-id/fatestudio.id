@@ -15,6 +15,9 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "fatestudio-support", "database_id": "abec45da-3c1a-4612-80ba-8ac7ec9f555a", "migrations_dir": "migrations" }
   ],
+  // kabar langsung ke tab /admin (WebSocket Hibernation), lihat src/live.js
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "SupportLive" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SupportLive"] }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["support-form@fatestudio.id"] }],
   "vars": {
     "FROM_EMAIL": "support-form@fatestudio.id",

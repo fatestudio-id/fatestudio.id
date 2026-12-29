@@ -5,6 +5,7 @@ import { jwtVerify, createRemoteJWKSet } from "jose";
 import { APPS } from "./apps.js";
 import { sendReply, buildThread, nextSubject } from "./mail.js";
 import { PAGE_HTML, PAGE_CSS, PAGE_JS } from "./admin-page.js";
+import { connectLive } from "./live.js";
 
 const STATUSES = ["baru", "dibalas", "selesai", "spam"];
 const MAX_DRAFT = 10000;
@@ -22,6 +23,12 @@ export async function handleAdmin(request, env, deps = {}) {
   if (request.method === "GET" && path === "/admin/app.css") return page(PAGE_CSS, "text/css");
   if (request.method === "GET" && path === "/admin/app.js") return page(PAGE_JS, "text/javascript");
 
+  if (path === "/admin/api/live") {
+    // WebSocket kabar langsung: hanya dari halaman ini sendiri (cegah cross-site WebSocket hijacking)
+    if (request.method !== "GET" || (request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return text("Perlu WebSocket.", 426);
+    if (request.headers.get("origin") !== url.origin) return text("Akses ditolak.", 403);
+    return connectLive(request, env);
+  }
   if (!path.startsWith("/admin/api/")) return text("Tidak ditemukan.", 404);
   if (request.method !== "GET") {
     // cegah CSRF: hanya fetch JSON dari halaman ini sendiri
@@ -174,7 +181,7 @@ async function sendDraft(env, messageId, admin, deps) {
 
 const SEC = {
   "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src https://fatestudio.id; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss://support.fatestudio.id; img-src 'self' data:; font-src https://fatestudio.id; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-robots-tag": "noindex, nofollow",
   "referrer-policy": "no-referrer",
   "cache-control": "no-store",

@@ -4,10 +4,14 @@
 //   /admin/*            web monitor tiket (Cloudflare Access + ADMIN_EMAILS), lihat src/admin.js
 //   lainnya             301 ke halaman dukungan fatestudio.id/support/
 //   email()             email ke support@/support-zenoir@: dicatat di utas tiket lalu diteruskan, lihat src/mail.js
+//   SupportLive         Durable Object kabar langsung ke tab /admin (WebSocket), lihat src/live.js
 import { APPS } from "./apps.js";
 import { validateTicket, ticketId } from "./validate.js";
 import { handleEmail } from "./mail.js";
 import { handleAdmin } from "./admin.js";
+import { publish } from "./live.js";
+
+export { SupportLive } from "./live.js";
 
 const PAGE = "https://fatestudio.id/support/";
 const LIMIT_PER_IP_HOUR = 5;
@@ -77,6 +81,7 @@ async function createTicket(request, env) {
     console.error("notify failed", id, notifyError);
   }
   await env.DB.prepare("UPDATE tickets SET notified = ?2, notify_error = ?3 WHERE id = ?1").bind(id, notified, notifyError).run();
+  await publish(env, { type: "ticket", id, kind: "new", source: "form", from: t.name || t.email, subject: t.subject, auto: false });
 
   return reply(isForm, { ok: true, id }, 201, t.app);
 }
