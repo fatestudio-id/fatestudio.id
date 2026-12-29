@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="id" data-lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dukungan · FATE Studio</title>
+<meta name="description" content="Pusat dukungan FATE Studio (PT Fajartama Teknologi Rayacita): cara menghubungi tim dukungan untuk semua aplikasi FATE Studio.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://fatestudio.id/support/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Organization","name":"PT Fajartama Teknologi Rayacita","alternateName":"FATE Studio","url":"https://fatestudio.id","contactPoint":[{"@type":"ContactPoint","contactType":"customer support","email":"support@fatestudio.id","availableLanguage":["Indonesian","English"],"url":"https://fatestudio.id/support/"}]}
+</script>
+<style>
+  @font-face {
+    font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans.woff2") format("woff2");
+    font-weight: 200 800; font-style: normal; font-display: swap;
+  }
+  :root {
+    color-scheme: dark;
+    --bg: #000; --surface: #101010; --text: #F3F5F7; --muted: #8A8A8A; --line: #262626;
+    --accent: #4D9DFF; --deep: #005EBB; --radius: 1.25rem;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; -webkit-font-smoothing: antialiased;
+    font-family: "Plus Jakarta Sans", system-ui, "Segoe UI", Roboto, sans-serif; }
+  html[data-lang="id"] [lang="en"], html[data-lang="en"] [lang="id"] { display: none !important; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: .3rem; }
+  .wrap { max-width: 64rem; margin: 0 auto; padding: 0 1.25rem; }
+
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 4.5rem; }
+  .brand { display: flex; align-items: center; gap: .65rem; font-weight: 750; letter-spacing: -.01em; color: var(--text); text-decoration: none; }
+  .brand img { width: 2rem; height: 2rem; }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 99px; padding: .2rem; }
+  .lang button { font: inherit; font-size: .8rem; font-weight: 600; color: var(--muted); background: none; border: 0;
+    min-width: 2.75rem; min-height: 2.25rem; border-radius: 99px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+
+  .hero { padding-block: clamp(3rem, 8vw, 5.5rem) clamp(2.5rem, 6vw, 4rem); }
+  .eyebrow { display: block; font-size: .78rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; }
+  h1 { font-size: clamp(2.4rem, 6.5vw, 4.2rem); line-height: 1.04; letter-spacing: -.04em; margin: 0 0 1.25rem; font-weight: 780; text-wrap: balance; }
+  h2 { font-size: clamp(1.5rem, 3.2vw, 2rem); line-height: 1.15; letter-spacing: -.03em; margin: 0 0 1.25rem; font-weight: 720; }
+  h3 { font-size: 1.15rem; margin: 0 0 .4rem; letter-spacing: -.01em; }
+  .lede { font-size: clamp(1.05rem, 1.7vw, 1.2rem); color: var(--muted); max-width: 40rem; margin: 0; text-wrap: pretty; }
+
+  section { padding-block: clamp(2.25rem, 5vw, 3.5rem); border-top: 1px solid var(--line); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem; }
+  .contact { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: center; justify-content: space-between; }
+  .contact p { margin: 0; color: var(--muted); max-width: 36rem; }
+  .contact .addr { display: block; font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 720; color: var(--text); text-decoration: none; margin-top: .35rem; overflow-wrap: anywhere; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem;
+    border-radius: 99px; font-weight: 700; text-decoration: none; color: #000;
+    background: linear-gradient(90deg, #FFFFFF, #9CC8FF); }
+  .btn:hover { filter: brightness(1.05); }
+  ul.check { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+  ul.check li { margin-bottom: .35rem; }
+  ul.check strong { color: var(--text); }
+  .grid { display: grid; gap: 1rem; }
+  @media (min-width: 46rem) { .grid.two { grid-template-columns: 1fr 1fr; } }
+  .card p { margin: 0 0 .75rem; color: var(--muted); }
+  .links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-weight: 600; }
+  .product-head { display: flex; gap: .9rem; align-items: center; margin-bottom: .75rem; }
+  .product-head img { width: 2.5rem; height: 2.5rem; filter: brightness(0) invert(1); }
+  .product-head h3 { margin: 0; }
+
+  dl { display: grid; grid-template-columns: minmax(9rem, 14rem) 1fr; gap: .9rem 1.5rem; margin: 0; }
+  dt { color: var(--muted); font-size: .95rem; }
+  dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 34rem) { dl { grid-template-columns: 1fr; gap: .15rem; } dd { margin-bottom: .8rem; } }
+
+  footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; color: var(--muted); font-size: .9rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; justify-content: space-between; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/logo.svg" alt="" width="32" height="32">FATE Studio</a>
+    <div class="lang" role="group" aria-label="Bahasa / Language">
+      <button type="button" data-set="id" aria-pressed="true">ID</button>
+      <button type="button" data-set="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="eyebrow"><span lang="id">Dukungan</span><span lang="en">Support</span></span>
+    <h1><span lang="id">Butuh bantuan?</span><span lang="en">Need help?</span></h1>
+    <p class="lede" lang="id">Tim FATE Studio siap membantu pertanyaan, kendala, dan masukan untuk semua aplikasi kami, di Android maupun Windows.</p>
+    <p class="lede" lang="en">The FATE Studio team is here to help with questions, problems, and feedback for all of our apps, on Android and Windows.</p>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <div class="card contact">
+        <div>
+          <h2 style="margin:0"><span lang="id">Hubungi kami</span><span lang="en">Contact us</span></h2>
+          <a class="addr" href="mailto:support@fatestudio.id">support@fatestudio.id</a>
+          <p lang="id" style="margin-top:.5rem">Kami membalas dalam bahasa Indonesia atau Inggris, biasanya dalam 2 hari kerja (Senin sampai Jumat, WIB).</p>
+          <p lang="en" style="margin-top:.5rem">We reply in Indonesian or English, usually within 2 business days (Monday to Friday, Western Indonesia Time, UTC+7).</p>
+        </div>
+        <a class="btn" href="mailto:support@fatestudio.id"><span lang="id">Kirim email</span><span lang="en">Send an email</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span lang="id">Agar kami bisa membantu lebih cepat</span><span lang="en">Help us help you faster</span></h2>
+      <ul class="check" lang="id">
+        <li><strong>Nama aplikasi</strong> dan versinya (lihat di menu Tentang/Pengaturan aplikasi).</li>
+        <li><strong>Perangkat dan sistem operasi</strong>, misalnya Samsung A55 dengan Android 15, atau Windows 11.</li>
+        <li><strong>Apa yang terjadi</strong> dan langkah untuk memunculkannya kembali.</li>
+        <li><strong>Tangkapan layar</strong> bila ada. Jangan kirim kata sandi atau kode OTP.</li>
+      </ul>
+      <ul class="check" lang="en">
+        <li><strong>App name</strong> and version (see the app's About or Settings screen).</li>
+        <li><strong>Device and operating system</strong>, for example a Samsung A55 on Android 15, or Windows 11.</li>
+        <li><strong>What happened</strong> and the steps to reproduce it.</li>
+        <li><strong>Screenshots</strong> if you have them. Never send passwords or one-time codes.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span lang="id">Aplikasi kami</span><span lang="en">Our apps</span></h2>
+      <div class="grid two">
+        <div class="card">
+          <div class="product-head"><img src="/zenoir-glyph.svg" alt="" width="40" height="40"><h3>Zenoir Guard</h3></div>
+          <p lang="id">Penolak panggilan spam dan pendeteksi SMS penipuan untuk Android.</p>
+          <p lang="en">Spam call blocker and scam SMS detector for Android.</p>
+          <p><span lang="id">Dukungan khusus:</span><span lang="en">Dedicated support:</span>
+            <a href="mailto:support-zenoir@fatestudio.id">support-zenoir@fatestudio.id</a></p>
+          <div class="links" lang="id">
+            <a href="https://zenoir.fatestudio.id/">Situs</a>
+            <a href="https://zenoir.fatestudio.id/privasi/">Kebijakan privasi</a>
+            <a href="https://zenoir.fatestudio.id/ketentuan/">Ketentuan layanan</a>
+            <a href="https://zenoir.fatestudio.id/hapus-akun/">Hapus akun</a>
+          </div>
+          <div class="links" lang="en">
+            <a href="https://zenoir.fatestudio.id/">Website</a>
+            <a href="https://zenoir.fatestudio.id/privacy/">Privacy policy</a>
+            <a href="https://zenoir.fatestudio.id/terms/">Terms of service</a>
+            <a href="https://zenoir.fatestudio.id/delete-account/">Delete account</a>
+          </div>
+        </div>
+        <div class="card">
+          <h3><span lang="id">Aplikasi FATE Studio lainnya</span><span lang="en">Other FATE Studio apps</span></h3>
+          <p lang="id">Untuk aplikasi kami yang lain, termasuk aplikasi Windows dari Microsoft Store, hubungi <a href="mailto:support@fatestudio.id">support@fatestudio.id</a> dan sebutkan nama aplikasinya.</p>
+          <p lang="en">For our other apps, including Windows apps from the Microsoft Store, contact <a href="mailto:support@fatestudio.id">support@fatestudio.id</a> and mention the app name.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2><span lang="id">Penerbit</span><span lang="en">Publisher</span></h2>
+      <dl>
+        <dt><span lang="id">Nama badan usaha</span><span lang="en">Legal name</span></dt>
+        <dd>PT Fajartama Teknologi Rayacita</dd>
+        <dt><span lang="id">Merek</span><span lang="en">Brand</span></dt>
+        <dd>FATE Studio</dd>
+        <dt><span lang="id">Kedudukan</span><span lang="en">Domicile</span></dt>
+        <dd><span lang="id">Kabupaten Sidoarjo, Jawa Timur, Indonesia</span><span lang="en">Sidoarjo Regency, East Java, Indonesia</span></dd>
+        <dt>NIB</dt>
+        <dd>1912260031619</dd>
+        <dt><span lang="id">Email perusahaan</span><span lang="en">Company email</span></dt>
+        <dd><a href="mailto:mail@fatestudio.id">mail@fatestudio.id</a></dd>
+      </dl>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 PT Fajartama Teknologi Rayacita</span>
+    <a href="/"><span lang="id">Beranda FATE Studio</span><span lang="en">FATE Studio home</span></a>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var root = document.documentElement, btns = document.querySelectorAll('.lang button');
+    function set(l) {
+      root.dataset.lang = l; root.lang = l;
+      btns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.set === l)); });
+      try { localStorage.setItem('lang', l); } catch (e) {}
+    }
+    var q = (location.search.match(/[?&]lang=(id|en)/) || [])[1];
+    var saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
+    set(q || saved || ((navigator.language || 'id').toLowerCase().indexOf('id') === 0 ? 'id' : 'en'));
+    btns.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.set); }); });
+  })();
+</script>
+</body>
+</html>
