@@ -174,7 +174,7 @@ async function sendDraft(env, messageId, admin, deps) {
 
 const SEC = {
   "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src https://fatestudio.id; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "x-robots-tag": "noindex, nofollow",
   "referrer-policy": "no-referrer",
   "cache-control": "no-store",
