@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FATE Studio · PT Fajartama Teknologi Rayacita</title>
-<meta name="description" content="FATE Studio (PT Fajartama Teknologi Rayacita) adalah studio pengembang aplikasi dari Indonesia, pembuat Zenoir Guard.">
+<meta name="description" content="FATE Studio (PT Fajartama Teknologi Rayacita) adalah studio pengembang aplikasi dari Indonesia, pembuat Zenoir Guard dan TraturFlow.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -52,6 +52,8 @@
     background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem; }
   .product p { margin: 0; color: var(--muted); max-width: 36rem; }
   .product img { width: 3rem; height: 3rem; filter: brightness(0) invert(1); }
+  .product img.asli { filter: none; object-fit: contain; }
+  .product + .product { margin-top: 1rem; }
   .product .head { display: flex; gap: 1rem; align-items: flex-start; }
   .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem;
     border-radius: 99px; font-weight: 700; text-decoration: none; color: #000;
@@ -104,6 +106,17 @@
         </div>
         <a class="btn" href="https://zenoir.fatestudio.id/"><span lang="id">Lihat Zenoir Guard</span><span lang="en">Visit Zenoir Guard</span></a>
       </div>
+      <div class="product">
+        <div class="head">
+          <img class="asli" src="traturflow-symbol.svg" alt="" width="48" height="48">
+          <div>
+            <h3>TraturFlow</h3>
+            <p lang="id">Aplikasi web untuk mengatur antrean dan registrasi acara lapangan, seperti khitan massal, cek kesehatan, dan donor darah. Penyelenggara juga bisa menyimpan foto dokumentasi langsung ke Google Drive mereka.</p>
+            <p lang="en">A web app that runs queues and registration for on-site events such as health checks, blood drives, and circumcision events. Organizers can also save event photos straight to their own Google Drive.</p>
+          </div>
+        </div>
+        <a class="btn" href="https://traturflow.app/"><span lang="id">Lihat TraturFlow</span><span lang="en">Visit TraturFlow</span></a>
+      </div>
     </div>
   </section>
 
@@ -135,8 +148,7 @@
     <span>© 2026 PT Fajartama Teknologi Rayacita</span>
     <span>
       <a href="/support/"><span lang="id">Dukungan</span><span lang="en">Support</span></a> ·
-      <a href="https://zenoir.fatestudio.id/privasi/" lang="id">Kebijakan privasi Zenoir Guard</a>
-      <a href="https://zenoir.fatestudio.id/privacy/" lang="en">Zenoir Guard privacy policy</a>
+      <a href="/privasi/"><span lang="id">Kebijakan privasi</span><span lang="en">Privacy policy</span></a>
     </span>
   </div>
 </footer>
